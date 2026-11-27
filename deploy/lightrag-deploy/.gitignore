@@ -1,0 +1,7 @@
+.env
+.env.pilot
+data/
+verification/
+__pycache__/
+
+pilot/local/

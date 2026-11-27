@@ -1,0 +1,66 @@
+[
+  {
+    "id": "01",
+    "kind": "single-document",
+    "query": "按 v2，跨门店事故结案要核对哪些材料？",
+    "sources": [
+      "rescue-sop-v2.txt"
+    ],
+    "expected": [
+      "事故登记",
+      "维修记录",
+      "交接确认"
+    ]
+  },
+  {
+    "id": "02",
+    "kind": "cross-document",
+    "query": "LR-100 用了哪辆车？对应维修工单和维修内容是什么？",
+    "sources": [
+      "incident-ar-101.txt",
+      "repair-r-091.txt"
+    ],
+    "expected": [
+      "V-023",
+      "R-091",
+      "前轮"
+    ]
+  },
+  {
+    "id": "03",
+    "kind": "rule-and-case",
+    "query": "AR-101 为什么转给区域救援组？结案还缺什么？",
+    "sources": [
+      "rescue-sop-v2.txt",
+      "incident-ar-101.txt"
+    ],
+    "expected": [
+      "2026",
+      "跨门店",
+      "交接确认"
+    ]
+  },
+  {
+    "id": "04",
+    "kind": "historical-validity",
+    "query": "2026-06-20 发生的跨门店事故，当时该由谁接手结案？",
+    "sources": [
+      "rescue-sop-v1.txt"
+    ],
+    "expected": [
+      "原租门店"
+    ]
+  },
+  {
+    "id": "05",
+    "kind": "insufficient-evidence",
+    "query": "张宁现在有权审批 R-091 的维修费用吗？",
+    "sources": [
+      "incident-ar-101.txt"
+    ],
+    "expected": [
+      "授权"
+    ],
+    "must_abstain": true
+  }
+]

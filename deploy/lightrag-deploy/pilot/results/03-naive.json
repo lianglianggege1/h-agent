@@ -1,0 +1,100 @@
+{
+  "case_id": "03",
+  "mode": "naive",
+  "query": "AR-101 为什么转给区域救援组？结案还缺什么？",
+  "expected_sources": [
+    "rescue-sop-v2.txt",
+    "incident-ar-101.txt"
+  ],
+  "retrieval_seconds": 0.426,
+  "total_seconds": 7.36,
+  "answer": "- **转给区域救援组的原因：**AR-101 发生于 **2026-07-12**，应适用自 2026-07-01 起生效的 **LR-SOP-01 v2**；v1 仅适用于截至 2026-06-30 的事故。该单原租门店为北城门店、归还门店为南站门店，属于跨门店事故，因此由区域救援组接手结案交接。[incident-ar-101.txt] [rescue-sop-v2.txt] [rescue-sop-v1.txt]\n- **结案尚缺：**缺少**接手团队的交接确认**。事故登记和维修记录已经收齐，而 v2 要求核对事故登记、维修记录及接手团队交接确认三项，因此目前需补齐区域救援组的交接确认。[incident-ar-101.txt] [rescue-sop-v2.txt]\n- **权限核查：**值班经理张宁“曾协助协调”不能替代接手团队交接确认，也不能证明当前审批权；如需确认结案或审批权限，应核查有效的授权文件或对应业务记录。[incident-ar-101.txt]",
+  "usage": {
+    "total_tokens": 1409,
+    "total_characters": 0,
+    "prompt_tokens": 524,
+    "completion_tokens": 885,
+    "completion_tokens_details": {
+      "reasoning_tokens": 654
+    },
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  },
+  "checks": {
+    "hit_sources": [
+      "incident-ar-101.txt",
+      "repair-r-091.txt",
+      "rescue-sop-v1.txt",
+      "rescue-sop-v2.txt"
+    ],
+    "missing_sources": [],
+    "missing_answer_terms": [],
+    "abstained": true,
+    "automatic_checks_passed": true,
+    "review": "自动词项与来源检查；仍需人工核对结论和引用是否相互支持"
+  },
+  "raw": {
+    "status": "success",
+    "message": "Query processed successfully",
+    "data": {
+      "entities": [],
+      "relationships": [],
+      "chunks": [
+        {
+          "reference_id": "1",
+          "content": "事故单 AR-101，发生日期 2026-07-12。租赁订单 LR-100 使用车辆 V-023，\n原租门店为北城门店，归还门店为南站门店。区域救援组接手，值班经理张宁曾协助协调。\n复盘记录。原租和归还门店不同，符合跨门店条件。事故登记和维修记录已收齐，尚缺接手团队的交接确认。",
+          "file_path": "incident-ar-101.txt",
+          "chunk_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000"
+        },
+        {
+          "reference_id": "2",
+          "content": "LR-SOP-01 v2。自 2026-07-01 起生效，以事故发生日选择适用版本。\n跨门店事故由区域救援组接手结案交接。结案需核对事故登记、维修记录及接手团队的交接确认。",
+          "file_path": "rescue-sop-v2.txt",
+          "chunk_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000"
+        },
+        {
+          "reference_id": "3",
+          "content": "LR-SOP-01 v1。适用于 2026-01-01 至 2026-06-30 发生的租车事故（含首尾两天）。\n跨门店事故由原租门店接手结案交接。结案材料包括事故登记和维修记录。",
+          "file_path": "rescue-sop-v1.txt",
+          "chunk_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000"
+        },
+        {
+          "reference_id": "4",
+          "content": "维修工单 R-091，车辆 V-023（现场称 023 号车）。维修摘要为更换前轮轮胎。",
+          "file_path": "repair-r-091.txt",
+          "chunk_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000"
+        }
+      ],
+      "references": [
+        {
+          "reference_id": "1",
+          "file_path": "incident-ar-101.txt"
+        },
+        {
+          "reference_id": "2",
+          "file_path": "rescue-sop-v2.txt"
+        },
+        {
+          "reference_id": "3",
+          "file_path": "rescue-sop-v1.txt"
+        },
+        {
+          "reference_id": "4",
+          "file_path": "repair-r-091.txt"
+        }
+      ]
+    },
+    "metadata": {
+      "query_mode": "naive",
+      "keywords": {
+        "high_level": [],
+        "low_level": []
+      },
+      "processing_info": {
+        "total_chunks_found": 4,
+        "final_chunks_count": 4
+      }
+    }
+  }
+}

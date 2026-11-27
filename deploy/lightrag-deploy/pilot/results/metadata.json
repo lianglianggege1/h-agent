@@ -1,0 +1,122 @@
+{
+  "recorded_at": "2026-11-27T13:57:37.498117+08:00",
+  "model": "MiniMax-M3",
+  "embedding": "BAAI/bge-m3",
+  "workspace": "rescue_pilot",
+  "parameters": {
+    "chunk_top_k": 8,
+    "top_k": 20,
+    "max_total_tokens": 4000,
+    "max_entity_tokens": 1000,
+    "max_relation_tokens": 1000,
+    "enable_rerank": false
+  },
+  "evidence_character_budget": 12000,
+  "warning": "合成小样例仅验证联通，自动规则不代替人工业务评估，不证明图谱优于向量",
+  "documents": [
+    {
+      "id": "doc-be5d49ba042818159316469ded9ed892",
+      "content_summary": "LR-SOP-01 v1。适用于 2026-01-01 至 2026-06-30 发生的租车事故（含首尾两天）。\n跨门店事故由原租门店接手结案交接。结案材料包括事故登记和维修记录。",
+      "content_length": 90,
+      "status": "processed",
+      "created_at": "2026-11-27T05:53:24.419466+00:00",
+      "updated_at": "2026-11-27T05:56:19.948170+00:00",
+      "track_id": "insert_20261127_055324_ace98c9e",
+      "chunks_count": 1,
+      "error_msg": null,
+      "metadata": {
+        "chunk_opts": "size=1200, split_only=False, overlap=100",
+        "chunk_method": "fixed_token",
+        "parse_engine": "legacy",
+        "parse_format": "raw",
+        "kg_write_state": "graph_mutation_started",
+        "process_options": "F",
+        "parse_start_time": 1795758804,
+        "process_end_time": 1795758979,
+        "process_start_time": 1795758805,
+        "parse_stage_skipped": true,
+        "analyzing_start_time": 1795758804,
+        "analyzing_stage_skipped": true
+      },
+      "file_path": "rescue-sop-v1.txt"
+    },
+    {
+      "id": "doc-bd5db7ae668f3965a0f8456ada6a20ab",
+      "content_summary": "LR-SOP-01 v2。自 2026-07-01 起生效，以事故发生日选择适用版本。\n跨门店事故由区域救援组接手结案交接。结案需核对事故登记、维修记录及接手团队的交接确认。",
+      "content_length": 87,
+      "status": "processed",
+      "created_at": "2026-11-27T05:53:24.423482+00:00",
+      "updated_at": "2026-11-27T05:54:41.182456+00:00",
+      "track_id": "insert_20261127_055324_b072f7c2",
+      "chunks_count": 1,
+      "error_msg": null,
+      "metadata": {
+        "chunk_opts": "size=1200, split_only=False, overlap=100",
+        "chunk_method": "fixed_token",
+        "parse_engine": "legacy",
+        "parse_format": "raw",
+        "kg_write_state": "graph_mutation_started",
+        "process_options": "F",
+        "parse_start_time": 1795758804,
+        "process_end_time": 1795758881,
+        "process_start_time": 1795758832,
+        "parse_stage_skipped": true,
+        "analyzing_start_time": 1795758805,
+        "analyzing_stage_skipped": true
+      },
+      "file_path": "rescue-sop-v2.txt"
+    },
+    {
+      "id": "doc-bbd97555088202e1010093eff75adf29",
+      "content_summary": "事故单 AR-101，发生日期 2026-07-12。租赁订单 LR-100 使用车辆 V-023，\n原租门店为北城门店，归还门店为南站门店。区域救援组接手，值班经理张宁曾协助协调。\n复盘记录。原租和归还门店不同，符合跨门店条件。事故登记和维修记录已收齐，尚缺接手团队的交接确认。",
+      "content_length": 140,
+      "status": "processed",
+      "created_at": "2026-11-27T05:53:24.405114+00:00",
+      "updated_at": "2026-11-27T05:54:04.841785+00:00",
+      "track_id": "insert_20261127_055324_e97f01fa",
+      "chunks_count": 1,
+      "error_msg": null,
+      "metadata": {
+        "chunk_opts": "size=1200, split_only=False, overlap=100",
+        "chunk_method": "fixed_token",
+        "parse_engine": "legacy",
+        "parse_format": "raw",
+        "kg_write_state": "graph_mutation_started",
+        "process_options": "F",
+        "parse_start_time": 1795758804,
+        "process_end_time": 1795758844,
+        "process_start_time": 1795758804,
+        "parse_stage_skipped": true,
+        "analyzing_start_time": 1795758804,
+        "analyzing_stage_skipped": true
+      },
+      "file_path": "incident-ar-101.txt"
+    },
+    {
+      "id": "doc-6e9522736ccbce80c89a18be37a4b936",
+      "content_summary": "维修工单 R-091，车辆 V-023（现场称 023 号车）。维修摘要为更换前轮轮胎。",
+      "content_length": 44,
+      "status": "processed",
+      "created_at": "2026-11-27T05:53:24.415012+00:00",
+      "updated_at": "2026-11-27T05:53:52.217241+00:00",
+      "track_id": "insert_20261127_055324_a778bdb0",
+      "chunks_count": 1,
+      "error_msg": null,
+      "metadata": {
+        "chunk_opts": "size=1200, split_only=False, overlap=100",
+        "chunk_method": "fixed_token",
+        "parse_engine": "legacy",
+        "parse_format": "raw",
+        "kg_write_state": "graph_mutation_started",
+        "process_options": "F",
+        "parse_start_time": 1795758804,
+        "process_end_time": 1795758832,
+        "process_start_time": 1795758804,
+        "parse_stage_skipped": true,
+        "analyzing_start_time": 1795758804,
+        "analyzing_stage_skipped": true
+      },
+      "file_path": "repair-r-091.txt"
+    }
+  ]
+}

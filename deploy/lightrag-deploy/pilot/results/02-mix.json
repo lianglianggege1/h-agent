@@ -1,0 +1,521 @@
+{
+  "case_id": "02",
+  "mode": "mix",
+  "query": "LR-100 用了哪辆车？对应维修工单和维修内容是什么？",
+  "expected_sources": [
+    "incident-ar-101.txt",
+    "repair-r-091.txt"
+  ],
+  "retrieval_seconds": 3.527,
+  "total_seconds": 6.629,
+  "answer": "- **LR-100 使用车辆：V-023**。[incident-ar-101.txt]\n- **对应维修工单：R-091**；**维修内容：更换前轮轮胎**。[repair-r-091.txt]",
+  "usage": {
+    "total_tokens": 739,
+    "total_characters": 0,
+    "prompt_tokens": 525,
+    "completion_tokens": 214,
+    "completion_tokens_details": {
+      "reasoning_tokens": 166
+    },
+    "prompt_tokens_details": {
+      "cached_tokens": 512
+    }
+  },
+  "checks": {
+    "hit_sources": [
+      "incident-ar-101.txt",
+      "repair-r-091.txt",
+      "rescue-sop-v1.txt",
+      "rescue-sop-v2.txt"
+    ],
+    "missing_sources": [],
+    "missing_answer_terms": [],
+    "abstained": true,
+    "automatic_checks_passed": true,
+    "review": "自动词项与来源检查；仍需人工核对结论和引用是否相互支持"
+  },
+  "raw": {
+    "status": "success",
+    "message": "Query processed successfully",
+    "data": {
+      "entities": [
+        {
+          "entity_name": "维修记录",
+          "entity_type": "content",
+          "description": "与事故单AR-101相关的维修记录，已经收齐。<SEP>结案时需要核对的事故维修记录。<SEP>LR-SOP-01 v1规定纳入结案材料的维修记录。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000<SEP>doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000<SEP>doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "incident-ar-101.txt<SEP>rescue-sop-v2.txt<SEP>rescue-sop-v1.txt",
+          "created_at": 1795758844
+        },
+        {
+          "entity_name": "维修工单R-091",
+          "entity_type": "data",
+          "description": "记录车辆V-023的维修摘要，维修内容为更换前轮轮胎。",
+          "source_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000",
+          "file_path": "repair-r-091.txt",
+          "created_at": 1795758831
+        },
+        {
+          "entity_name": "租赁订单LR-100",
+          "entity_type": "content",
+          "description": "编号为LR-100的租赁订单，使用车辆V-023，原租门店为北城门店，归还门店为南站门店。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758844
+        },
+        {
+          "entity_name": "车辆V-023",
+          "entity_type": "artifact",
+          "description": "接受维修的车辆，现场称为“023号车”。<SEP>编号为V-023的车辆，由租赁订单LR-100使用。",
+          "source_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000<SEP>doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "repair-r-091.txt<SEP>incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "entity_name": "结案材料",
+          "entity_type": "content",
+          "description": "跨门店事故结案交接所需材料的统称，包括事故登记和维修记录。",
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "entity_name": "事故单AR-101",
+          "entity_type": "content",
+          "description": "编号为AR-101的事故单，发生日期为2026-07-12，由区域救援组接手处理。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758844
+        },
+        {
+          "entity_name": "南站门店",
+          "entity_type": "location",
+          "description": "租赁订单LR-100的归还门店，与原租门店北城门店不同。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758844
+        },
+        {
+          "entity_name": "结案流程",
+          "entity_type": "方法",
+          "description": "跨门店事故的结案流程，要求核对事故登记、维修记录及接手团队的交接确认。",
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "entity_name": "北城门店",
+          "entity_type": "location",
+          "description": "租赁订单LR-100的原租门店，与归还门店南站门店不同。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758844
+        },
+        {
+          "entity_name": "跨门店条件",
+          "entity_type": "concept",
+          "description": "原租门店与归还门店不同时适用的条件，租赁订单LR-100符合该条件。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758844
+        },
+        {
+          "entity_name": "更换前轮轮胎",
+          "entity_type": "method",
+          "description": "维修工单R-091所述的维修操作，旨在更换车辆V-023的前轮轮胎。",
+          "source_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000",
+          "file_path": "repair-r-091.txt",
+          "created_at": 1795758831
+        },
+        {
+          "entity_name": "复盘记录",
+          "entity_type": "content",
+          "description": "针对事故单AR-101开展的复盘记录。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758844
+        },
+        {
+          "entity_name": "LR-SOP-01 v1",
+          "entity_type": "content",
+          "description": "规定租车事故适用范围、跨门店事故结案交接责任及结案材料要求的版本1标准作业程序。",
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "entity_name": "LR-SOP-01 v2",
+          "entity_type": "方法",
+          "description": "版本化的标准作业程序，规定跨门店事故的结案交接安排、版本适用依据及结案核对要求。",
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "entity_name": "结案交接",
+          "entity_type": "方法",
+          "description": "跨门店事故结案环节中的交接活动，由区域救援组接手。<SEP>原租门店在跨门店事故中接手完成的结案过程。",
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000<SEP>doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v2.txt<SEP>rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "entity_name": "事故发生日",
+          "entity_type": "数据",
+          "description": "用于判断并选择适用LR-SOP-01版本的事故日期依据。",
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "entity_name": "适用版本",
+          "entity_type": "概念",
+          "description": "依据事故发生日选择的、适用于具体事故的LR-SOP版本。",
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "entity_name": "事故登记",
+          "entity_type": "content",
+          "description": "与事故单AR-101相关的事故登记资料，已经收齐。<SEP>结案时需要核对的事故登记信息。<SEP>LR-SOP-01 v1规定纳入结案材料的登记记录。",
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000<SEP>doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000<SEP>doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "incident-ar-101.txt<SEP>rescue-sop-v2.txt<SEP>rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "entity_name": "2026年7月1日",
+          "entity_type": "数据",
+          "description": "LR-SOP-01 v2开始生效的日期。",
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "entity_name": "2026-01-01至2026-06-30",
+          "entity_type": "data",
+          "description": "LR-SOP-01 v1所适用的租车事故发生日期范围，包含首尾两天。",
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "entity_name": "前轮轮胎",
+          "entity_type": "artifact",
+          "description": "车辆V-023维修过程中拟更换的车轮轮胎。",
+          "source_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000",
+          "file_path": "repair-r-091.txt",
+          "created_at": 1795758831
+        }
+      ],
+      "relationships": [
+        {
+          "src_id": "LR-SOP-01 v1",
+          "tgt_id": "跨门店事故",
+          "description": "LR-SOP-01 v1规定跨门店事故由原租门店接手结案交接。",
+          "keywords": "处置规定,结案交接",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "维修工单R-091",
+          "tgt_id": "车辆V-023",
+          "description": "维修工单R-091记录了车辆V-023的维修信息。",
+          "keywords": "关联车辆,维修记录",
+          "weight": 1.0,
+          "source_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000",
+          "file_path": "repair-r-091.txt",
+          "created_at": 1795758831
+        },
+        {
+          "src_id": "事故单AR-101",
+          "tgt_id": "区域救援组",
+          "description": "区域救援组接手处理事故单AR-101。",
+          "keywords": "事故处置,接手",
+          "weight": 1.0,
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "src_id": "结案材料",
+          "tgt_id": "维修记录",
+          "description": "结案材料包括维修记录。",
+          "keywords": "包含,组成",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "LR-SOP-01 v1",
+          "tgt_id": "结案交接",
+          "description": "LR-SOP-01 v1规定了跨门店事故的结案交接规则。",
+          "keywords": "规定,适用规则",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "结案流程",
+          "tgt_id": "维修记录",
+          "description": "结案流程要求核对维修记录。",
+          "keywords": "核对",
+          "weight": 1.0,
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "src_id": "区域救援组",
+          "tgt_id": "跨门店事故",
+          "description": "跨门店事故由区域救援组接手结案交接。",
+          "keywords": "接手,结案交接",
+          "weight": 1.0,
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "src_id": "事故单AR-101",
+          "tgt_id": "维修记录",
+          "description": "事故单AR-101相关的维修记录已经收齐。",
+          "keywords": "包含,资料收齐",
+          "weight": 1.0,
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "src_id": "LR-SOP-01 v1",
+          "tgt_id": "维修记录",
+          "description": "维修记录属于LR-SOP-01 v1规定的结案材料。",
+          "keywords": "包含,结案材料",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "更换前轮轮胎",
+          "tgt_id": "维修工单R-091",
+          "description": "维修工单R-091将更换前轮轮胎作为维修摘要内容。",
+          "keywords": "维修摘要,记录操作",
+          "weight": 1.0,
+          "source_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000",
+          "file_path": "repair-r-091.txt",
+          "created_at": 1795758831
+        },
+        {
+          "src_id": "LR-SOP-01 v1",
+          "tgt_id": "事故登记",
+          "description": "事故登记属于LR-SOP-01 v1规定的结案材料。",
+          "keywords": "包含,结案材料",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "更换前轮轮胎",
+          "tgt_id": "车辆V-023",
+          "description": "车辆V-023接受以更换前轮轮胎为内容的维修操作。",
+          "keywords": "接受维修,维修项目",
+          "weight": 1.0,
+          "source_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000",
+          "file_path": "repair-r-091.txt",
+          "created_at": 1795758831
+        },
+        {
+          "src_id": "LR-SOP-01 v1",
+          "tgt_id": "结案材料",
+          "description": "LR-SOP-01 v1规定了跨门店事故结案所需材料的内容。",
+          "keywords": "材料要求,规定",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "区域救援组",
+          "tgt_id": "结案交接",
+          "description": "区域救援组接手跨门店事故的结案交接。",
+          "keywords": "接手",
+          "weight": 1.0,
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "src_id": "结案交接",
+          "tgt_id": "结案材料",
+          "description": "结案交接所需的结案材料包括事故登记和维修记录。",
+          "keywords": "所需材料,材料构成",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "事故发生日",
+          "tgt_id": "适用版本",
+          "description": "适用版本以事故发生日作为选择依据。",
+          "keywords": "依据,版本选择",
+          "weight": 1.0,
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        },
+        {
+          "src_id": "事故单AR-101",
+          "tgt_id": "事故登记",
+          "description": "事故单AR-101相关的事故登记资料已经收齐。",
+          "keywords": "包含,资料收齐",
+          "weight": 1.0,
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "src_id": "事故登记",
+          "tgt_id": "结案材料",
+          "description": "结案材料包括事故登记。",
+          "keywords": "包含,组成",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "事故单AR-101",
+          "tgt_id": "交接确认",
+          "description": "事故单AR-101尚缺接手团队的交接确认。",
+          "keywords": "交接资料,尚缺",
+          "weight": 1.0,
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "src_id": "租赁订单LR-100",
+          "tgt_id": "车辆V-023",
+          "description": "租赁订单LR-100使用车辆V-023。",
+          "keywords": "使用,租赁",
+          "weight": 1.0,
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "src_id": "LR-SOP-01 v1",
+          "tgt_id": "租车事故",
+          "description": "LR-SOP-01 v1适用于指定日期范围内发生的租车事故。",
+          "keywords": "适用对象,适用范围",
+          "weight": 1.0,
+          "source_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000",
+          "file_path": "rescue-sop-v1.txt",
+          "created_at": 1795758979
+        },
+        {
+          "src_id": "交接确认",
+          "tgt_id": "区域救援组",
+          "description": "区域救援组作为接手团队，尚需提供交接确认。",
+          "keywords": "尚缺,提供方",
+          "weight": 1.0,
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "src_id": "事故单AR-101",
+          "tgt_id": "复盘记录",
+          "description": "复盘记录针对事故单AR-101开展。",
+          "keywords": "事故复盘,记录",
+          "weight": 1.0,
+          "source_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000",
+          "file_path": "incident-ar-101.txt",
+          "created_at": 1795758843
+        },
+        {
+          "src_id": "LR-SOP-01 v2",
+          "tgt_id": "跨门店事故",
+          "description": "LR-SOP-01 v2规定了跨门店事故的接手与结案交接安排。",
+          "keywords": "处理要求,适用规定",
+          "weight": 1.0,
+          "source_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000",
+          "file_path": "rescue-sop-v2.txt",
+          "created_at": 1795758880
+        }
+      ],
+      "chunks": [
+        {
+          "reference_id": "1",
+          "content": "事故单 AR-101，发生日期 2026-07-12。租赁订单 LR-100 使用车辆 V-023，\n原租门店为北城门店，归还门店为南站门店。区域救援组接手，值班经理张宁曾协助协调。\n复盘记录。原租和归还门店不同，符合跨门店条件。事故登记和维修记录已收齐，尚缺接手团队的交接确认。",
+          "file_path": "incident-ar-101.txt",
+          "chunk_id": "doc-bbd97555088202e1010093eff75adf29-chunk-000"
+        },
+        {
+          "reference_id": "2",
+          "content": "维修工单 R-091，车辆 V-023（现场称 023 号车）。维修摘要为更换前轮轮胎。",
+          "file_path": "repair-r-091.txt",
+          "chunk_id": "doc-6e9522736ccbce80c89a18be37a4b936-chunk-000"
+        },
+        {
+          "reference_id": "3",
+          "content": "LR-SOP-01 v1。适用于 2026-01-01 至 2026-06-30 发生的租车事故（含首尾两天）。\n跨门店事故由原租门店接手结案交接。结案材料包括事故登记和维修记录。",
+          "file_path": "rescue-sop-v1.txt",
+          "chunk_id": "doc-be5d49ba042818159316469ded9ed892-chunk-000"
+        },
+        {
+          "reference_id": "4",
+          "content": "LR-SOP-01 v2。自 2026-07-01 起生效，以事故发生日选择适用版本。\n跨门店事故由区域救援组接手结案交接。结案需核对事故登记、维修记录及接手团队的交接确认。",
+          "file_path": "rescue-sop-v2.txt",
+          "chunk_id": "doc-bd5db7ae668f3965a0f8456ada6a20ab-chunk-000"
+        }
+      ],
+      "references": [
+        {
+          "reference_id": "1",
+          "file_path": "incident-ar-101.txt"
+        },
+        {
+          "reference_id": "2",
+          "file_path": "repair-r-091.txt"
+        },
+        {
+          "reference_id": "3",
+          "file_path": "rescue-sop-v1.txt"
+        },
+        {
+          "reference_id": "4",
+          "file_path": "rescue-sop-v2.txt"
+        }
+      ]
+    },
+    "metadata": {
+      "query_mode": "mix",
+      "keywords": {
+        "high_level": [
+          "车辆使用情况",
+          "车辆维修记录"
+        ],
+        "low_level": [
+          "LR-100",
+          "维修工单",
+          "维修内容"
+        ]
+      },
+      "processing_info": {
+        "total_entities_found": 25,
+        "total_relations_found": 39,
+        "entities_after_truncation": 21,
+        "relations_after_truncation": 24,
+        "merged_chunks_count": 4,
+        "final_chunks_count": 4
+      }
+    }
+  }
+}

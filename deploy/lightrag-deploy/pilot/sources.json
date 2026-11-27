@@ -1,0 +1,22 @@
+[
+  {
+    "file_path": "incident-ar-101.txt",
+    "resource_ref": "minio:huajiang/rescue-pilot/7e1756a61a25e35d/incident-ar-101.txt",
+    "sha256": "7e1756a61a25e35d802abf6f3a6379178b869016fa6699b1ef0918aa66b448e8"
+  },
+  {
+    "file_path": "repair-r-091.txt",
+    "resource_ref": "minio:huajiang/rescue-pilot/c22732970f2ceaef/repair-r-091.txt",
+    "sha256": "c22732970f2ceaef74bacf90c3029b75cce86f04f9257098ac8b7b357761b1d8"
+  },
+  {
+    "file_path": "rescue-sop-v1.txt",
+    "resource_ref": "minio:huajiang/rescue-pilot/f115cf253484ded2/rescue-sop-v1.txt",
+    "sha256": "f115cf253484ded25bbc7d8ed64fa784f6c8bf12fd7a1cc41a1ef55a05035c7e"
+  },
+  {
+    "file_path": "rescue-sop-v2.txt",
+    "resource_ref": "minio:huajiang/rescue-pilot/428a013e6fcaf767/rescue-sop-v2.txt",
+    "sha256": "428a013e6fcaf767641b71cb631a09b1e46c028a3d48c39a20468f3599d06e9b"
+  }
+]
