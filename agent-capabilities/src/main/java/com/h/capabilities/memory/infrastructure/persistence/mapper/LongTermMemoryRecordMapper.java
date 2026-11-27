@@ -20,9 +20,9 @@ public interface LongTermMemoryRecordMapper extends BaseMapper<LongTermMemoryRec
             FROM long_term_memory_records
             WHERE owner_user_id = #{userId}
               AND deleted_at IS NULL AND memory_status = 'ACTIVE' AND pending_operation IS NULL
-              AND (#{scopeKind} IS NULL OR scope_kind = #{scopeKind})
-              AND (#{logicalAgentId} IS NULL OR logical_agent_id = #{logicalAgentId})
-              AND (#{cursorId} IS NULL OR id < #{cursorId})
+              AND (CAST(#{scopeKind} AS VARCHAR) IS NULL OR scope_kind = #{scopeKind})
+              AND (CAST(#{logicalAgentId} AS VARCHAR) IS NULL OR logical_agent_id = #{logicalAgentId})
+              AND (CAST(#{cursorId} AS BIGINT) IS NULL OR id < #{cursorId})
             ORDER BY id DESC
             LIMIT #{limit}
             """)

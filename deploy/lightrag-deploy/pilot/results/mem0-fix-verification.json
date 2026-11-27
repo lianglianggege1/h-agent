@@ -1,0 +1,19 @@
+{
+  "memory_list_api": "HTTP200",
+  "memory_search_api": "HTTP200",
+  "actual_mem0_tool_calls": 2,
+  "tool_result_statuses": [
+    "OK"
+  ],
+  "remote_write_read_vector_search": "passed; diagnostic data deleted",
+  "api_key_changed": false,
+  "service_version": "v2.0.19",
+  "startup_disable_override_removed": true,
+  "date": "2026-11-27",
+  "postgres_null_filter_regression": "red before fix; green after VARCHAR/BIGINT casts",
+  "backend_tests_passed": 23,
+  "frontend_tests_passed": 4,
+  "build": "passed",
+  "review": "passed",
+  "generic_tool_label": "通用知识库搜索"
+}

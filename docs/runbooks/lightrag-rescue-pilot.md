@@ -56,3 +56,18 @@
 当前工具已更名为 `search_lightrag_knowledge`，检索范围是所连接 LightRAG 工作区中的全部上传文档，不限救援、不要求四份试点来源目录。配置中的 `sources` 仅补充标题、版本及资源引用，不再作为白名单。没有额外元数据时使用原始文件名作引用，不捏造版本、生效日期或下载地址。
 
 本机当前连接 `http://127.0.0.1:9621`、`h_agent_lightrag`，使用该实例自己的 API Key；原 `9622/rescue_pilot` 与其样例仍保留作历史评测，不作为当前应用搜索范围。现有 `rescue.knowledge.*` 配置前缀和内部 Java 包名为兼容已生成配置保留，不代表主题限制；工具描述、问题参数及动态能力提示已改为通用文档知识检索。登录身份与工作区连接校验继续有效。
+
+
+## Mem0 与工具显示修复（2026-11-27）
+
+当前检索工具的提示以“通用知识库搜索”开头；前端进度卡对 `search_lightrag_knowledge` 及历史 `search_rescue_knowledge` 都显示“通用知识库搜索”。历史调用 ID 不改写。
+
+Mem0 地址与 API Key 已通过远端实际鉴权验证。此前本机联调命令中的 `--memory.long-term.enabled=false` 覆盖了配置，导致工具无法取得 Mem0Gateway。现已移除该命令行覆盖，`application.yml` 使用 `${MEMORY_LONG_TERM_ENABLED:true}`，由 `.env` 开关控制。当前 `.env` 设为启用，服务包版本与 OpenAPI 指纹按远端实际实例更新（v2.0.19），真实凭据未提交。
+
+启用后实际 `/api/memories` 暴露 PostgreSQL 空筛选参数类型错误。`LongTermMemoryRecordMapper` 对 nullable scope/agent/cursor 增加 VARCHAR/BIGINT 显式类型。`LongTermMemoryRecordMapperLiveIT` 使用实际只读数据库查询锁定该回归：修复前复现“could not determine data type of parameter $2”，修复后空过滤和有过滤均通过。显式运行命令：
+
+```bash
+mvn -pl backend -am test -Dtest=LongTermMemoryRecordMapperLiveIT   -Dmemory.mapper.live=true -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+远端 Mem0 的写入、读取和向量检索已在独立诊断 scope 验证，并删除诊断记忆；没有重置远端容器或原有记忆。

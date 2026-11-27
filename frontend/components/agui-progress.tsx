@@ -19,7 +19,12 @@ export const progressSchema = z.object({
 type ProgressContent = z.infer<typeof progressSchema>;
 const running = (status: string) => ["running", "start", "started"].includes(status.toLowerCase());
 const failed = (status: string) => ["failed", "error", "denied"].includes(status.toLowerCase());
-const toolNames: Record<string, string> = { web_search: "搜索资料", web_fetch: "读取网页" };
+const toolNames: Record<string, string> = {
+  web_search: "搜索资料", web_fetch: "读取网页",
+  search_lightrag_knowledge: "通用知识库搜索",
+  // Historical tool calls retain their original identifier, but share the current display label.
+  search_rescue_knowledge: "通用知识库搜索",
+};
 const statusLabels: Record<string, string> = {
   WAITING_APPROVAL: "等待确认", FAILED: "执行出错", CANCELLED: "已停止", INTERRUPTED: "执行中断", BLOCKED: "请求被拦截",
 };
