@@ -67,7 +67,7 @@ public final class CapabilityCatalog {
             common.add(capability("workspace", "使用当前工作区的文件工具", "",
                     "read_file", "write_file", "edit_file", "list_files", "grep_files", "glob_files"));
         }
-        common.add(capability("rescue", "按事故日期检索救援业务原文与版本",
+        common.add(capability("lightrag", "检索 LightRAG 全部上传文档并引用来源",
                 com.h.backend.rescue.RescueKnowledge.DESCRIPTION, com.h.backend.rescue.RescueKnowledge.NAME));
         Set<String> names = new LinkedHashSet<>();
         for (Capability capability : common) {

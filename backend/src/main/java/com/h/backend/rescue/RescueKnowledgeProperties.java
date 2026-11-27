@@ -10,7 +10,7 @@ import java.util.*;
 @ConfigurationProperties("rescue.knowledge")
 public class RescueKnowledgeProperties {
     private boolean enabled;
-    private String baseUrl="http://127.0.0.1:9622";
+    private String baseUrl="http://127.0.0.1:9621";
     private String apiKey="";
     private String workspace="";
     private Set<Long> allowedUserIds=Set.of();
@@ -24,7 +24,7 @@ public class RescueKnowledgeProperties {
     private Integer maxRelationTokens;
     private Integer maxTotalTokens;
     private Boolean enableRerank;
-    // H-agent output budgets, applied after native retrieval and catalog validation.
+    // H-agent output budgets, applied after native retrieval and reference validation.
     private int maxEvidenceChunks=20;
     private int maxExcerptChars=6000;
     private int maxEvidenceChars=24000;

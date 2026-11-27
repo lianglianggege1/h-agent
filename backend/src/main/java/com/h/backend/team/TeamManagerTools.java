@@ -81,7 +81,7 @@ public class TeamManagerTools {
             RuntimeContext context,
             @ToolParam(name = "task", description = "任务目标、必要背景与验收要求，写清楚 Worker 需要交付什么") String task,
             @ToolParam(name = "worker", required = false, description = "指派给哪位 Worker：worker 或 spring-worker，缺省 worker") String worker) {
-        if(pilot() && !scope(context).test(currentRoom(context)))return "当前房间没有救援试点授权。";
+        if(pilot() && !scope(context).test(currentRoom(context)))return "当前房间没有知识库共享授权。";
         String name = worker == null || worker.isBlank() ? "worker" : worker.strip();
         String workerUserId = workerUserIds.get(name);
         if (workerUserId == null) {
@@ -146,7 +146,7 @@ public class TeamManagerTools {
             @ToolParam(name = "text", description = "消息正文") String text,
             @ToolParam(name = "direct", required = false, description = "true=与对方单聊；缺省 false=在房间内点名") Boolean direct,
             @ToolParam(name = "roomId", required = false, description = "群内发送时的目标房间 ID；缺省当前房间") String roomId) {
-        if(pilot() && Boolean.TRUE.equals(direct))return "救援试点禁止跨房间单聊。";
+        if(pilot() && Boolean.TRUE.equals(direct))return "知识库对话不可跨房间单聊转发。";
         return collaboration.messageMember(currentRoom(context), target, text, roomId, Boolean.TRUE.equals(direct),
                 originOf(context), scope(context));
     }

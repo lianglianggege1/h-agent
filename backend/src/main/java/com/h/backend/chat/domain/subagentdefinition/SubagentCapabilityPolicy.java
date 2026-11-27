@@ -29,7 +29,7 @@ public final class SubagentCapabilityPolicy {
     public static final List<String> DEFAULT_TOOLS =
             java.util.stream.Stream.concat(
                     java.util.stream.Stream.concat(
-                            java.util.stream.Stream.of("read_file", "grep_files", "glob_files", "list_files", "search_rescue_knowledge"),
+                            java.util.stream.Stream.of("read_file", "grep_files", "glob_files", "list_files", "search_lightrag_knowledge"),
                             com.h.capabilities.chart.ChatChartTools.specifications().stream()
                                     .map(dev.langchain4j.agent.tool.ToolSpecification::name)),
                     java.util.stream.Stream.concat(

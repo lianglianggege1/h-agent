@@ -72,7 +72,7 @@ class RescueManagerLiveIT {
             assertTrue(pilot.getToolkit().getToolNames().contains(RescueKnowledge.NAME));
             var context=RuntimeContext.builder().userId(user.toString()).sessionId(room).build();context.put("rescue.trusted-team-turn",true);
             var answer=new AtomicReference<String>();
-            pilot.streamEvents("Human 消息：请直接调用 search_rescue_knowledge 检索原文，不要委派或发送消息。事故发生于2026-07-12，请核对维修R-091与事故AR-101：适用哪个SOP版本，现行审批归谁，交接应如何确认？区分历史协调人和现行权限，引用来源标题及日期。",context)
+            pilot.streamEvents("Human 消息：请直接调用 search_lightrag_knowledge 检索原文，不要委派或发送消息。事故发生于2026-07-12，请核对维修R-091与事故AR-101：适用哪个SOP版本，现行审批归谁，交接应如何确认？区分历史协调人和现行权限，引用来源标题及日期。",context)
                     .doOnNext(event->{if(event instanceof AgentResultEvent result)answer.set(result.getResult().getTextContent());})
                     .blockLast(Duration.ofMinutes(4));
             String text=answer.get();assertNotNull(text);Files.writeString(local.resolve("manager-agent-live-answer.txt"),text);

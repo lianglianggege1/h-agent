@@ -44,6 +44,7 @@ class RescueKnowledgeTest {
         assertTrue(result.path("guidance").asText().contains("References"));
     }
     @Test void referencesAreDeduplicatedAndContainOnlyEvidenceActuallyReturned() throws Exception {
+        config.setMaxEvidenceChunks(2);
         var json=new ObjectMapper();
         response=json.writeValueAsString(Map.of("status","success","data",Map.of(
             "references",List.of(Map.of("reference_id","7","file_path","sop.txt"),Map.of("reference_id","9","file_path","private.txt")),
@@ -67,7 +68,24 @@ class RescueKnowledgeTest {
         }
     }
     @Test void malformedAndTimeoutAreUnavailable(){response="broken";assertTrue(service().search(user,Map.of("query","x")).contains("unavailable"));delay=150;config.setTimeoutMillis(20);assertTrue(service().search(user,Map.of("query","x")).contains("unavailable"));}
-    @Test void unknownAndConflictingSourcesNeverEscape(){response=response.replace("sop.txt","secret.txt");String result=service().search(user,Map.of("query","x"));assertFalse(result.contains("secret"));assertFalse(result.contains("raw evidence"));assertTrue(result.contains("no_results"));}
+    @Test void searchesAllWorkspaceDocumentsWithoutASourceCatalog() throws Exception {
+        config.setSources(List.of());response=response.replace("sop.txt","education.pdf");
+        var result=new ObjectMapper().readTree(service().search(user,Map.of("query","毕业院校与主要经历")));
+        assertEquals("success",result.path("status").asText());
+        assertEquals("raw evidence",result.path("evidence").get(0).path("excerpt").asText());
+        assertEquals("education.pdf",result.path("references").get(0).path("source_file").asText());
+        assertEquals("education.pdf",result.path("references").get(0).path("title").asText());
+        assertEquals("",result.path("references").get(0).path("version").asText());
+        assertEquals("",result.path("references").get(0).path("resource_ref").asText());
+    }
+    @Test void documentCatalogOnlyEnrichesMetadataAndDoesNotFilterOtherTopics() throws Exception {
+        response=response.replace("sop.txt","resume.pdf");
+        var result=new ObjectMapper().readTree(service().search(user,Map.of("query","职业经历")));
+        assertEquals("success",result.path("status").asText());
+        assertEquals("resume.pdf",result.path("references").get(0).path("source_file").asText());
+        assertFalse(RescueKnowledge.DESCRIPTION.contains("仅限救援"));
+        assertEquals("search_lightrag_knowledge",RescueKnowledge.NAME);
+    }
     @Test void nativeDefaultsAreNotOverridden() throws Exception {
         service().search(user,Map.of("query","rescue"));
         assertEquals(new ObjectMapper().readTree("{\"query\":\"rescue\",\"mode\":\"mix\"}"),new ObjectMapper().readTree(queryRequest.get()));
@@ -83,7 +101,7 @@ class RescueKnowledgeTest {
         config.setTopK(1001);assertTrue(service().search(user,Map.of("query","x")).contains("unavailable"));assertEquals(0,calls.get());
         config.setTopK(null);config.setMaxEvidenceChars(0);assertTrue(service().search(user,Map.of("query","x")).contains("unavailable"));assertEquals(0,calls.get());
     }
-    @Test void evidenceBudgetsPreserveNativeOrderAfterFiltering() throws Exception {
+    @Test void evidenceBudgetsPreserveNativeOrderAcrossAllWorkspaceSources() throws Exception {
         var json=new ObjectMapper();
         response=json.writeValueAsString(Map.of("status","success","data",Map.of("references",List.of(Map.of("reference_id","bad","file_path","other.txt"),Map.of("reference_id","1","file_path","sop.txt")),"chunks",List.of(
                 Map.of("reference_id","bad","file_path","other.txt","content","not registered"),
@@ -92,9 +110,9 @@ class RescueKnowledgeTest {
                 Map.of("reference_id","1","file_path","sop.txt","content","0123456789")))));
         config.setMaxEvidenceChunks(2);config.setMaxExcerptChars(4);config.setMaxEvidenceChars(6);
         var evidence=json.readTree(service().search(user,Map.of("query","x"))).path("evidence");
-        assertEquals(2,evidence.size());assertEquals("abcd",evidence.get(0).path("excerpt").asText());assertEquals("EF",evidence.get(1).path("excerpt").asText());
+        assertEquals(2,evidence.size());assertEquals("not ",evidence.get(0).path("excerpt").asText());assertEquals("ab",evidence.get(1).path("excerpt").asText());
         config.setMaxEvidenceChars(100);evidence=json.readTree(service().search(user,Map.of("query","x"))).path("evidence");
-        assertEquals(2,evidence.size());assertEquals("abcd",evidence.get(0).path("excerpt").asText());assertEquals("EFGH",evidence.get(1).path("excerpt").asText());
+        assertEquals(2,evidence.size());assertEquals("not ",evidence.get(0).path("excerpt").asText());assertEquals("abcd",evidence.get(1).path("excerpt").asText());
     }
     @Test void openEndedAndUndatedSourcesRemainEvidence(){
         config.setSources(List.of(new RescueKnowledgeProperties.Source("sop.txt","doc-1","SOP","v2","2026-07-01","","synthetic:sop.txt")));
