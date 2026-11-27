@@ -31,6 +31,28 @@ class RescueKnowledgeTest {
     @AfterEach void stop(){server.stop(0);}
     RescueKnowledge service(){return new RescueKnowledge(config,new ObjectMapper(),null);}
     @Test void returnsOnlyCatalogBoundRawEvidence(){String result=service().search(user,Map.of("query","rescue"));assertTrue(result.contains("raw evidence"));assertTrue(result.contains("doc-1"));assertTrue(result.contains("2025-12-31"));assertFalse(result.contains("NEVER EXPOSE"));}
+    @Test void nativeReferenceIdsLinkEveryExcerptToAnAuthorizedSource() throws Exception {
+        var result=new ObjectMapper().readTree(service().search(user,Map.of("query","rescue")));
+        assertEquals("1",result.path("evidence").get(0).path("reference_id").asText());
+        assertEquals("sop.txt",result.path("evidence").get(0).path("source_file").asText());
+        assertEquals(1,result.path("references").size());
+        var ref=result.path("references").get(0);
+        assertEquals("1",ref.path("reference_id").asText());
+        assertEquals("sop.txt",ref.path("source_file").asText());
+        assertEquals("SOP",ref.path("title").asText());
+        assertEquals("v1",ref.path("version").asText());
+        assertTrue(result.path("guidance").asText().contains("References"));
+    }
+    @Test void referencesAreDeduplicatedAndContainOnlyEvidenceActuallyReturned() throws Exception {
+        var json=new ObjectMapper();
+        response=json.writeValueAsString(Map.of("status","success","data",Map.of(
+            "references",List.of(Map.of("reference_id","7","file_path","sop.txt"),Map.of("reference_id","9","file_path","private.txt")),
+            "chunks",List.of(Map.of("reference_id","7","file_path","sop.txt","content","first"),Map.of("reference_id","7","file_path","sop.txt","content","second"),Map.of("reference_id","9","file_path","private.txt","content","secret")))));
+        var result=json.readTree(service().search(user,Map.of("query","x")));
+        assertEquals(2,result.path("evidence").size());assertEquals(1,result.path("references").size());
+        assertEquals("7",result.path("references").get(0).path("reference_id").asText());
+        assertFalse(result.toString().contains("private.txt"));assertFalse(result.toString().contains("secret"));
+    }
     @Test void deniesUnknownIdentityBeforeAnyHttp(){assertTrue(service().search(null,Map.of("query","x")).contains("denied"));assertEquals(0,calls.get());}
     @Test void deniesUnknownUserRoomAndQueryScopeBeforeHttp(){var s=service();s.search(new AgentMemoryContext(8L,"x","x","a","a",null,"e"),Map.of("query","x"));s.search(new AgentMemoryContext(7L,"!room","!room","a","a",null,"e"),Map.of("query","x"));s.search(user,Map.of("query","x","workspace","other"));assertEquals(0,calls.get());}
     @Test void noResultsIsDistinctFromUnavailable(){response="{\"status\":\"failure\",\"message\":\"No results\",\"data\":{},\"metadata\":{\"failure_reason\":\"no_results\",\"mode\":\"mix\"}}";assertTrue(service().search(user,Map.of("query","x")).contains("no_results"));status=401;assertTrue(service().search(user,Map.of("query","x")).contains("unavailable"));}

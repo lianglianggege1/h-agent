@@ -79,6 +79,10 @@ class RescueManagerLiveIT {
             for(String required:List.of("v2","2026-07-12","区域救援组","交接确认","无法确认","授权记录"))assertTrue(text.contains(required),required);
             assertTrue(settings.getSources().stream().allMatch(source->text.contains(source.title())),"must cite all configured source titles");
             assertFalse(text.contains("现行结案审批权归"),"handover ownership must never be promoted into approval authority");
+            int bibliography=text.indexOf("References");
+            assertTrue(bibliography>0,"must include a References bibliography");
+            assertTrue(java.util.regex.Pattern.compile("\\[\\d+\\]").matcher(text.substring(0,bibliography)).find(),"key conclusions must include inline source numbers");
+            for(var source:settings.getSources())assertTrue(text.substring(bibliography).contains(source.filePath()),"bibliography must name actual source file: "+source.filePath());
             verify(rescue,atLeastOnce()).search(any(),any());
         }
     }
