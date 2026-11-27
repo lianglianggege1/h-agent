@@ -48,3 +48,32 @@ java -jar backend/target/backend-0.0.1-SNAPSHOT.jar \
 关停试点可移除该额外配置，或设置 `rescue.knowledge.enabled=false` 并重启后端。个人 `knowledge_search` 保留原有行为。
 
 首轮只用一个共享资料集；新增用户、房间或真实资料前需要重新确认资料集可见范围。实际业务资料改版、撤回、审批权限和实时状态仍按行动指南的后续阶段处理。
+
+
+## 本机验证说明
+
+本次实现分支为 `codex/lightrag-integration`，工作区在仓库的 `.worktrees/lightrag-integration/`。构建前确认 Maven 使用 Java 26；本机 JDK 路径为 `/opt/homebrew/opt/openjdk@26/libexec/openjdk.jdk/Contents/Home`，`~/.profile` 当前默认 Java 17，需在其后设置 `JAVA_HOME` 和 `PATH`。
+
+后端真实接口联调临时关闭了团队同步、Nacos、外部 Agent、自动化和长期记忆后台任务，避免联调触发无关外部动作；测试结束后该临时后端不作为常驻部署。普通聊天与 Harness 实际回答、Manager 生产装配的真实模型检索答案保存在 `results/backend-live.json`，全部真实房间消息发送次数为零。
+
+启用常规团队服务前仍需按现有项目说明配置 Matrix/Nacos 等依赖。用户本机 `.env` 中 Matrix 地址原为 `localhost:8008`；这台设备的 Matrix 服务在远端时，需改为对应可达地址。不要同时启动多个监听同一 Manager 账号的测试实例。
+
+
+## 复用原生检索
+
+后端直接调用 LightRAG 原生 `/query/data`。Mix 的关键词提取、图谱与向量召回、融合排序由 LightRAG 执行；h-agent 不另写图检索或重排算法。最终答案由当前 Agent 结合原文及对话上下文生成，保留权限与来源版本约束。
+
+生产适配器默认只传 `query` 和配置的 `mode`，其余沿用原生服务默认值。需要与 WebUI 的参数对齐时，可在本地 Spring 配置设置：
+
+```properties
+rescue.knowledge.top-k=40
+rescue.knowledge.chunk-top-k=20
+rescue.knowledge.max-entity-tokens=6000
+rescue.knowledge.max-relation-tokens=8000
+rescue.knowledge.max-total-tokens=30000
+rescue.knowledge.enable-rerank=true
+```
+
+这些值对应截图中的检索参数，仅作为可选配置示例；启用重排仍需 LightRAG 服务配置可用的重排模型。WebUI 的浏览器本地设置不会自动修改后端请求。
+
+交给 h-agent 模型的证据预算单独由 `max-evidence-chunks`、`max-excerpt-chars`、`max-evidence-chars` 控制。按原生召回顺序保留获授权原文，来源核验后才进入 Agent 上下文。评测脚本仍显式固定第一轮对照参数，便于复现；不把对照的小样例预算当成生产原生默认值。

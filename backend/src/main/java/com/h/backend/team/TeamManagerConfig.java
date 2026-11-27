@@ -34,6 +34,10 @@ import java.util.Map;
 @Configuration
 @ConditionalOnProperty(name = "MATRIX_TEAM_ENABLED", havingValue = "true")
 public class TeamManagerConfig {
+    private HarnessAgent rescueAgent;
+    @Bean(name="teamRescueHarnessAgent",destroyMethod="close")
+    @org.springframework.context.annotation.DependsOn("teamHarnessAgent")
+    public HarnessAgent teamRescueHarnessAgent(){return rescueAgent;}
 
     private static final String MANAGER_PROMPT = """
             你是团队聊天室中的 Manager Agent，负责协调。你与 Human、两名 Worker Agent 同处一个群聊房间
@@ -105,34 +109,40 @@ public class TeamManagerConfig {
             @Value("${MATRIX_WORKER_USERNAME:worker}") String workerUsername,
             @Value("${MATRIX_SPRING_WORKER_USERNAME:spring-worker}") String springWorkerUsername,
             com.h.capabilities.seam.matrix.TeamRoomAuthorizer roomAuthorizer,
-            TeamHumanDirectory directory) {
+            TeamHumanDirectory directory,
+            com.h.backend.rescue.RescueKnowledge rescue,
+            com.h.backend.rescue.RescueDelegations delegations) {
+        java.util.function.Function<Boolean,HarnessAgent> build = pilot -> {
         String domain = MatrixClient.domainOf(teamMatrixClient.userId());
         Map<String, String> workerUserIds = new LinkedHashMap<>();
         workerUserIds.put(workerUsername, "@" + workerUsername + ":" + domain);
         workerUserIds.put(springWorkerUsername, "@" + springWorkerUsername + ":" + domain);
         Toolkit toolkit = new Toolkit();
-        toolkit.registerTool(new TeamManagerTools(teamMatrixClient, workerUserIds, roomAuthorizer, directory));
+        var managerTools=new TeamManagerTools(teamMatrixClient, workerUserIds, roomAuthorizer, directory);
+        managerTools.configureDelegations(delegations);
+        if(pilot)managerTools.configureRescue(rescue,delegations);
+        toolkit.registerTool(managerTools);
         toolkit.registerTool(documentTool);
         toolkit.registerTool(generationTool);
         chartTools.register(toolkit, context -> {
             var room = new TeamChartRoom(teamMatrixClient, context.getSessionId());
             return new ChatChartTools.Scope(room::read, room::publish, null);
         });
-        memoryTools.register(toolkit);
-        knowledgeTools.register(toolkit);
+        if(pilot)knowledgeTools.registerRescue(toolkit);
+        else {memoryTools.register(toolkit);knowledgeTools.register(toolkit);toolkit.removeTool(com.h.backend.rescue.RescueKnowledge.NAME);}
         // 与主聊天 Harness 相同的远程工作区（PostgreSQL BaseStore，USER 隔离）：
         // 团队 Manager 以人类工作台账号运行，共享其 MEMORY.md / Skills / artifacts。
-        RemoteFilesystemSpec filesystem = new RemoteFilesystemSpec()
-                .isolationScope(IsolationScope.USER)
-                .addSharedPrefix("artifacts/");
+        RemoteFilesystemSpec filesystem = pilot
+                ? new RemoteFilesystemSpec().isolationScope(IsolationScope.SESSION)
+                : new RemoteFilesystemSpec().isolationScope(IsolationScope.USER).addSharedPrefix("artifacts/");
         HarnessAgent agent = HarnessAgent.builder()
-                .agentId(TeamAgentIds.MANAGER)
+                .agentId(pilot ? TeamAgentIds.MANAGER+"-rescue-pilot" : TeamAgentIds.MANAGER)
                 .name(TeamAgentIds.MANAGER)
                 .description("团队聊天室协调 Manager")
-                .sysPrompt(MANAGER_PROMPT)
+                .sysPrompt(pilot ? MANAGER_PROMPT+"\n\n"+com.h.backend.rescue.RescueKnowledge.AUTHORITY_GUIDANCE : MANAGER_PROMPT)
                 .model(model)
                 .toolkit(toolkit)
-                .workspace(workspace)
+                .workspace(pilot ? workspace+"/rescue-pilot" : workspace)
                 .distributedStore(distributedStore)
                 .filesystem(filesystem)
                 .compaction(compactionConfig)
@@ -150,6 +160,9 @@ public class TeamManagerConfig {
                 .enablePlanMode(true)
                 .build();
         return agent;
+        };
+        rescueAgent=rescue.enabled()?build.apply(true):null;
+        return build.apply(false);
     }
 
     @Bean
@@ -168,8 +181,12 @@ public class TeamManagerConfig {
     public TeamManagerHandler teamManagerHandler(
             @Qualifier("teamHarnessAgent") HarnessAgent teamHarnessAgent,
             MatrixClient teamMatrixClient,
-            TeamHumanDirectory directory) {
-        return new TeamManagerHandler(teamHarnessAgent, teamMatrixClient, directory);
+            TeamHumanDirectory directory,
+            com.h.backend.rescue.RescueKnowledge rescue,
+            com.h.backend.rescue.RescueDelegations delegations) {
+        var handler=new TeamManagerHandler(teamHarnessAgent, teamMatrixClient, directory);
+        handler.configureRescue(rescue,delegations,rescueAgent);
+        return handler;
     }
 
     @Bean

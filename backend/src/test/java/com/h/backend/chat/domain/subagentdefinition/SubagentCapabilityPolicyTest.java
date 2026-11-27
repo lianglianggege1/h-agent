@@ -28,7 +28,7 @@ class SubagentCapabilityPolicyTest {
         var effective = policy.effective(compiled(CapabilityDeclaration.OMITTED), null);
 
         assertThat(effective.tools()).containsExactly(
-                "read_file", "grep_files", "glob_files", "list_files",
+                "read_file", "grep_files", "glob_files", "list_files", "search_rescue_knowledge", "show_chart", "read_chat_chart", "get_chart_option_guide",
                 "mem0_search", "mem0_get", "mem0_save", "mem0_update", "mem0_supersede", "mem0_set_status", "mem0_history", "mem0_operation", "mem0_read_source",
                 "knowledge_list", "knowledge_search", "knowledge_read", "knowledge_save", "knowledge_update", "knowledge_history", "knowledge_operation");
         assertThat(effective.skills()).isEmpty();
@@ -62,6 +62,13 @@ class SubagentCapabilityPolicyTest {
         assertThat(effective.tools()).containsExactlyInAnyOrder("read_file", "edit_file");
     }
 
+    @Test void rescueLeafCannotBroadenParentDeny(){
+        var definition=compiled(CapabilityDeclaration.explicit(List.of("search_rescue_knowledge")));
+        assertThat(policy.effective(definition,Set.of()).tools()).containsExactly("search_rescue_knowledge");
+        assertThat(policy.effective(definition,Set.of("search_rescue_knowledge")).tools()).isEmpty();
+        assertThat(policy.effective(compiled(CapabilityDeclaration.empty()),Set.of()).tools()).isEmpty();
+    }
+
     @Test
     void omittedSkillsResolveToEmptyAndExplicitSkillsAlwaysEmptyInPhase1() {
         var explicitSkills = policy.effective(
@@ -89,7 +96,7 @@ class SubagentCapabilityPolicyTest {
         var tools = policy.allowedTools();
 
         assertThat(tools).containsExactlyInAnyOrder(
-                "read_file", "grep_files", "glob_files", "list_files", "write_file", "edit_file",
+                "read_file", "grep_files", "glob_files", "list_files", "search_rescue_knowledge", "show_chart", "read_chat_chart", "get_chart_option_guide", "write_file", "edit_file",
                 "mem0_search", "mem0_get", "mem0_save", "mem0_update", "mem0_supersede", "mem0_set_status", "mem0_history", "mem0_operation", "mem0_read_source",
                 "knowledge_list", "knowledge_search", "knowledge_read", "knowledge_save", "knowledge_update", "knowledge_history", "knowledge_operation");
     }

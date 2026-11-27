@@ -36,7 +36,8 @@ class CapabilityCatalogTest {
         }
         Set<String> names = CapabilityCatalog.toolNames(CapabilityCatalog.Runtime.STANDARD_CHAT);
         assertThat(actual).contains("read_session_document").hasSize(27);
-        assertThat(names).containsAll(actual).contains("show_chart", "read_chat_chart", "get_chart_option_guide").hasSize(46);
+        assertThat(names).containsAll(actual).contains("show_chart", "read_chat_chart", "get_chart_option_guide",
+                        "search_rescue_knowledge").hasSize(47);
     }
 
     @Test

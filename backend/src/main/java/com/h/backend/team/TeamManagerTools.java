@@ -27,6 +27,11 @@ public class TeamManagerTools {
     private final Map<String, String> workerUserIds;
     private final TeamCollaboration collaboration;
     private final TeamRoomAuthorizer authorizer;
+    private com.h.backend.rescue.RescueKnowledge rescue;
+    private com.h.backend.rescue.RescueDelegations delegations;
+    public void configureRescue(com.h.backend.rescue.RescueKnowledge rescue,com.h.backend.rescue.RescueDelegations delegations){this.rescue=rescue;this.delegations=delegations;}
+    public void configureDelegations(com.h.backend.rescue.RescueDelegations delegations){this.delegations=delegations;}
+    private boolean pilot(){return rescue!=null && rescue.enabled();}
 
     public TeamManagerTools(MatrixClient client, Map<String, String> workerUserIds,
                             TeamRoomAuthorizer authorizer,
@@ -49,6 +54,7 @@ public class TeamManagerTools {
     private Predicate<String> scope(RuntimeContext context) {
         String current = currentRoom(context);
         Long origin = originLong(context);
+        if(pilot()) return target -> context!=null && Boolean.TRUE.equals(context.get("rescue.trusted-team-turn")) && target!=null && target.equals(current) && rescue.allowedRoom(origin,target);
         return target -> target != null
                 && (target.equals(current) || (origin != null && authorizer.canAccess(origin, target)));
     }
@@ -75,6 +81,7 @@ public class TeamManagerTools {
             RuntimeContext context,
             @ToolParam(name = "task", description = "任务目标、必要背景与验收要求，写清楚 Worker 需要交付什么") String task,
             @ToolParam(name = "worker", required = false, description = "指派给哪位 Worker：worker 或 spring-worker，缺省 worker") String worker) {
+        if(pilot() && !scope(context).test(currentRoom(context)))return "当前房间没有救援试点授权。";
         String name = worker == null || worker.isBlank() ? "worker" : worker.strip();
         String workerUserId = workerUserIds.get(name);
         if (workerUserId == null) {
@@ -87,6 +94,7 @@ public class TeamManagerTools {
         }
         client.sendText(room, "[委派 " + taskId + "] " + task,
                 List.of(workerUserId), TeamProtocol.KIND_DELEGATE, taskId, originOf(context));
+        if(delegations!=null && originLong(context)!=null)delegations.sent(room,taskId,originLong(context),workerUserId);
         return "已委派 " + taskId + " 给 " + name + "，等待 Worker 回报。可以先向 Human 简短说明安排。";
     }
 
@@ -138,6 +146,7 @@ public class TeamManagerTools {
             @ToolParam(name = "text", description = "消息正文") String text,
             @ToolParam(name = "direct", required = false, description = "true=与对方单聊；缺省 false=在房间内点名") Boolean direct,
             @ToolParam(name = "roomId", required = false, description = "群内发送时的目标房间 ID；缺省当前房间") String roomId) {
+        if(pilot() && Boolean.TRUE.equals(direct))return "救援试点禁止跨房间单聊。";
         return collaboration.messageMember(currentRoom(context), target, text, roomId, Boolean.TRUE.equals(direct),
                 originOf(context), scope(context));
     }

@@ -29,7 +29,7 @@ public final class SubagentCapabilityPolicy {
     public static final List<String> DEFAULT_TOOLS =
             java.util.stream.Stream.concat(
                     java.util.stream.Stream.concat(
-                            java.util.stream.Stream.of("read_file", "grep_files", "glob_files", "list_files"),
+                            java.util.stream.Stream.of("read_file", "grep_files", "glob_files", "list_files", "search_rescue_knowledge"),
                             com.h.capabilities.chart.ChatChartTools.specifications().stream()
                                     .map(dev.langchain4j.agent.tool.ToolSpecification::name)),
                     java.util.stream.Stream.concat(
@@ -49,7 +49,7 @@ public final class SubagentCapabilityPolicy {
     private final AtomicLong policyRevision;
 
     public SubagentCapabilityPolicy() {
-        this.policyRevision = new AtomicLong(2);
+        this.policyRevision = new AtomicLong(3);
     }
 
     /** 当前政策修订号；写入 turn snapshot 与 materialization 观测。 */

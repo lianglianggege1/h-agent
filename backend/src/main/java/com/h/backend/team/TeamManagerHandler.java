@@ -36,6 +36,11 @@ public class TeamManagerHandler implements TeamRoomBridge.Handler {
 
     private static final Logger log = LoggerFactory.getLogger(TeamManagerHandler.class);
 
+    private com.h.backend.rescue.RescueKnowledge rescue;
+    private com.h.backend.rescue.RescueDelegations delegations;
+    private HarnessAgent rescueAgent;
+    public void configureRescue(com.h.backend.rescue.RescueKnowledge rescue,com.h.backend.rescue.RescueDelegations delegations,HarnessAgent rescueAgent){this.rescue=rescue;this.delegations=delegations;this.rescueAgent=rescueAgent;}
+
     private final HarnessAgent agent;
     private final MatrixClient client;
     private final com.h.capabilities.seam.matrix.TeamHumanDirectory directory;
@@ -51,7 +56,12 @@ public class TeamManagerHandler implements TeamRoomBridge.Handler {
     public void handle(TeamMessage message) {
         boolean direct = !directory.isTeamRoom(message.roomId());
         boolean fromHuman = directory.isHuman(message.sender());
-        Long owner = directory.resolveOwner(message.sender(), message.originUserId());
+        Long trustedOwner=fromHuman ? directory.userIdOfMatrix(message.sender())
+                : delegations==null?null:delegations.owner(message.roomId(),message.taskId(),message.sender());
+        // Authenticate rescue access independently from the legacy callback ownership hint.
+        Long owner=trustedOwner!=null ? trustedOwner : directory.resolveOwner(message.sender(),message.originUserId());
+        boolean isolated=rescueAgent!=null && rescue!=null && rescue.isPilotUser(owner);
+        boolean pilot=isolated && trustedOwner!=null && rescue.allowedRoom(trustedOwner,message.roomId());
         if (owner == null) {
             log.warn("Manager 跳过无法归属的消息 event={} sender={}", message.eventId(), message.sender());
             return;
@@ -68,12 +78,14 @@ public class TeamManagerHandler implements TeamRoomBridge.Handler {
                         : "成员单聊消息（来自 %s）：%s".formatted(message.sender(), message.body());
             }
         };
-        // 能力数据归属真实登录用户（按事件 sender / 委派链解析）；sessionId 直接用 roomId（! 前缀），
-        // 能力端口路由与记忆上下文解析据此识别团队 scope。
+        // Selected pilot users never open the ordinary USER-scoped workspace. Denied turns
+        // also get a separate session, so they cannot recover earlier authorized room evidence.
+        // The ! prefix preserves team identity resolution; outbound replies use the real room.
         RuntimeContext context = RuntimeContext.builder()
                 .userId(String.valueOf(owner))
-                .sessionId(message.roomId())
+                .sessionId(isolated && !pilot ? message.roomId()+":untrusted" : message.roomId())
                 .build();
+        if(pilot)context.put("rescue.trusted-team-turn",true);
         TeamProgressReporter reporter = new TeamProgressReporter(client, message.roomId());
         AtomicReference<Msg> result = new AtomicReference<>();
         AtomicBoolean answerStarted = new AtomicBoolean();
@@ -83,9 +95,12 @@ public class TeamManagerHandler implements TeamRoomBridge.Handler {
         TeamActorContext.setOrigin(String.valueOf(owner));
         reporter.start();
         try {
-            agent.streamEvents(prompt, context)
+            (isolated?rescueAgent:agent).streamEvents(prompt, context)
                     .timeout(Duration.ofMinutes(5))
-                    .doOnNext(event -> project(event, reporter, result, answerStarted, toolText))
+                    .doOnNext(event -> {
+                        if(isolated && (event instanceof ThinkingBlockDeltaEvent || event instanceof ToolResultTextDeltaEvent))return;
+                        project(event, reporter, result, answerStarted, toolText);
+                    })
                     .blockLast();
             reporter.finish("COMPLETED");
         } catch (RuntimeException failure) {

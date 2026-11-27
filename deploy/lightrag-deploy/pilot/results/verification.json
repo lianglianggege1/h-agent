@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-27",
+  "java": 26,
+  "build": "passed",
+  "selected_reactor_tests": 1267,
+  "skipped": 42,
+  "failures": 0,
+  "errors": 0,
+  "scope": "Excludes pre-existing failing baseline suites and *IT. Full unfiltered suite is not claimed green.",
+  "excluded_baseline_suites": [
+    "!AgentScopedMemoryControllerTest",
+    "!AuthCaptchaIntegrationTest",
+    "!AuthControllerIntegrationTest",
+    "!AuthServiceTest",
+    "!BackendApplicationTests",
+    "!BuiltinSubagentDeclarationsTest",
+    "!CaptchaControllerTest",
+    "!ChatSessionMapperPersistenceTest",
+    "!ClasspathBuiltinDefinitionAdapterTest",
+    "!EmbeddingConfigContextTest",
+    "!HumanVerificationRedisIntegrationTest",
+    "!KnowledgeDocumentMapperPersistenceTest",
+    "!KnowledgeRagIntegrationTest",
+    "!RedisCaptchaRateLimiterTest",
+    "!ResourceWriteCoordinatorTest",
+    "!SubagentDefinitionCatalogImplTest",
+    "!SystemPromptServicePersistenceTest",
+    "!TianaiCaptchaAdapterIntegrationTest",
+    "!UserMapperPersistenceTest"
+  ],
+  "rescue_focused_tests": 23,
+  "manager_real_model_probe": "passed_after_authority_guard",
+  "real_matrix_messages_sent": 0,
+  "native_retrieval": "LightRAG /query/data; query+mode by default; optional native settings pass through",
+  "independent_spec_review": "passed",
+  "independent_quality_review": "passed",
+  "additional_exclusions": [
+    "!*IT"
+  ]
+}
