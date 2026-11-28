@@ -1,7 +1,8 @@
 .env
-.env.pilot
 data/
 verification/
 __pycache__/
-
+*.pyc
+*.egg-info/
+.env.pilot
 pilot/local/

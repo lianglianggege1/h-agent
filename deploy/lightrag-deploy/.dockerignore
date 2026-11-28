@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!ocr-plugin/
+!ocr-plugin/**
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/
+**/build/

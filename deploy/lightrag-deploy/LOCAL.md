@@ -23,6 +23,7 @@ docker compose up -d
 
 2026-11-27：容器健康、管理员登录、JWT/API Key 鉴权通过；两份样本文档均为 Processed；mix 查询正确返回 V-023、R-091 和更换前轮轮胎，并包含两份来源引用。图谱节点 5 个，关系 3 条。原始结果保存在 `verification/`。
 
+扫描 PDF 与图片上传已增加 hagentocr 解析插件，见 [OCR.md](OCR.md)。
 
 ## 救援试点
 

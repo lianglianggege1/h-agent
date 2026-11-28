@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hagent-lightrag-ocr"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["httpx", "pypdf", "Pillow", "pypdfium2==4.30.0"]
+
+[project.entry-points."lightrag.parsers"]
+hagentocr = "hagent_lightrag_ocr:register"
+
+[tool.setuptools.packages.find]
+include = ["hagent_lightrag_ocr*"]
