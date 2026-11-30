@@ -22,6 +22,7 @@
 10. [组织落地：联邦式本体治理](#10-组织落地联邦式本体治理)
 11. [争议点与开放问题](#11-争议点与开放问题)
 12. [学习路径与分级资源](#12-学习路径与分级资源)
+13. [附录 A：OWL 构造分类清单与核心子集](#附录-aowl-构造分类清单与核心子集)
 
 ---
 
@@ -144,6 +145,8 @@ ex:Alice  ex:hasOrder  ex:Order001 .
 | **RL** | 规则引擎可实现 | 多项式 | 企业知识图谱、Agent 校验（本文重点） |
 
 > 关键认知：**OWL 2 RL 是专门设计成"普通规则引擎就能跑"的子集**，不需要重型描述逻辑推理器。Jena 内置规则推理器、RDFox、Stardog 实现的就是这一档。完整 OWL DL 推理才需要 Openllet/Pellet/HermiT。
+
+> OWL 到底有多少概念？完整分类清单（8 大类）与常用核心子集见文末**附录 A**。
 
 ### 2.4 SPARQL：图的查询语言
 
@@ -785,3 +788,60 @@ SELECT ?emp ?org WHERE {
 - 讨论记录侧重"问答共识 + 争议 + h-agent 落地倾向"。
 - 本文侧重"场景无关的概念体系 + 可运行工作流 + 工具栈 + 时间建模 + 组织治理"，供系统学习。
 - 两者共享同一套概念与争议点，本文第 11 节与讨论记录第 10 节可对照阅读。
+
+---
+
+## 附录 A：OWL 构造分类清单与核心子集
+
+> 配合第 2.3 节阅读。OWL 2 的语言构造（`owl:` 命名空间术语）约五六十个，归成 8 大类，真正常用的核心十几个。
+
+### A.1 三个理解视角
+
+- **定位**：RDF 之上的"意义层"——RDF 给数据（单词），OWL 给意义与逻辑（能必然推出什么）。
+- **本质**：描述逻辑（Description Logic）的一个**可判定子集**——是知识表示语言，不是编程语言，故意限制表达力以保证推理可终止。
+- **用法**：建模工具箱——不必用全部构造，按需挑选构件表达领域。
+
+类比：RDF 是名词卡片，RDFS 是基本语法（`subClassOf`/`domain`/`range`），OWL 是完整逻辑语法手册——让你写出"可推理的句子"，而不只是"合法的句子"。
+
+### A.2 八大类构造清单
+
+| 类别 | 主要构造 | 作用 |
+|---|---|---|
+| **类** | `Class`、`Thing`、`Nothing`、`subClassOf`、`equivalentClass`、`disjointWith` | 定义概念与层级 |
+| **类表达式** | `intersectionOf`(交)、`unionOf`(并)、`complementOf`(补)、`oneOf`(枚举)、`disjointUnionOf` | 组合出复杂类 |
+| **属性** | `ObjectProperty`、`DatatypeProperty`、`AnnotationProperty`、`subPropertyOf`、`equivalentProperty`、`domain`、`range` | 定义关系 |
+| **属性特征** | `inverseOf`、`Transitive`、`Symmetric`、`Functional`、`InverseFunctional`、`Asymmetric`、`Reflexive`、`Irreflexive`、`propertyChainAxiom`、`hasKey` | 关系的逻辑性质 |
+| **限制** | `Restriction` + `someValuesFrom`(存在)、`allValuesFrom`(全称)、`hasValue`、`hasSelf`、`min/max/cardinality`(基数，含 qualified 版) | 类的约束条件 |
+| **个体** | `NamedIndividual`、`sameAs`、`differentFrom`、`AllDifferent` | 实例与等价/相异 |
+| **数据类型** | `DataRange`、`datatypeComplementOf`、`withRestrictions`(facet：minInclusive/pattern/length…)、`xsd:*` | 字面量取值范围 |
+| **注解/本体头** | `Ontology`、`imports`、`versionIRI`、`versionInfo`、`label`、`comment`、`deprecated`、`seeAlso`、`isDefinedBy` | 元数据（**无推理语义**） |
+
+### A.3 常用核心子集（80/20）
+
+绝大多数建模反复用的就这十几个：
+
+```
+Class · subClassOf · ObjectProperty · DatatypeProperty
+domain · range · inverseOf
+someValuesFrom · allValuesFrom · minCardinality
+sameAs · disjointWith
+```
+
+其余（属性链、`hasKey`、qualified 基数、类表达式嵌套、数据范围 facet……）是遇到特定需求才掏出来的高级构件。
+
+### A.4 用 Profiles 看概念分布
+
+OWL 2 的三个 profile 本质是各自只取工具箱的一部分：
+
+| Profile | 取哪些 | 舍哪些 |
+|---|---|---|
+| **RL** | 规则引擎能跑的核心子集 | 复杂嵌套量词等 |
+| **EL** | 存在量词 + 分类推理 | 全称/基数等（保多项式） |
+| **QL** | 能重写进 SQL 的构造 | 保证可查询重写 |
+| **Full DL** | 全部构造 | 无（HermiT/Pellet 才跑得动） |
+
+### A.5 学习建议
+
+- 别被五六十个构造吓到：从**核心十几个 + OWL 2 RL 子集**入手，按需再扩展。
+- 这与第 4.4 节"按需建模"、第 2.3 节"profile 取舍"一脉相承——**够用就停，不必爬满**。
+- 注解类构造（label/comment/deprecated）无推理语义，纯元数据，可放心多用；逻辑类构造才影响推理结果，需谨慎。
