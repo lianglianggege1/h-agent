@@ -810,7 +810,59 @@ SELECT ?emp ?org WHERE {
 - Temporal Knowledge Graph / bitemporal modeling 相关研究
 - KAG/OpenSPG、微软 GraphRAG、Graphiti 的设计文档
 
-### 12.3 一句话总结
+### 12.3 进阶：如何读 Jena 源码（不迷路版）
+
+> 面向"想深入 Jena 源码"的读者。核心原则：**不要"读"源码，要"用"起来再"追"。**
+
+#### 换顺序：自顶向下、按需下潜（别从最底层顺序读）
+
+很多人一上来就从 `org.apache.jena.graph`（裸图）入手——那是**最抽象、最没业务语义**的一层，顺序读 15 年的项目必然枯燥、无从下手。正确阶梯：
+
+| 层级 | 目标 | 怎么学 | 别做什么 |
+|---|---|---|---|
+| L0 概念 | RDF 三元组、TBox/ABox、SPARQL | 规范精简版 / 教程 | 别一开始啃源码 |
+| L1 会用 | 读 Turtle、建 Model、跑 SPARQL、接推理器 | 10~20 行 hello-world | 别纠结实现 |
+| L2 会架构 | Model/Graph/Dataset、Store、Fuseki 分层 | 对照第 6 节架构图 | 别顺序扫包 |
+| L3 带问题读源码 | "SPARQL 怎么执行/推理器怎么接/TDB 怎么存" | 断点 + 调用栈 | 别顺序读一万行 |
+| L4 按需深挖 | 自定义 Store/Reasoner、性能优化 | 只在要扩展/排障时 | 别为"读完"而读 |
+
+#### 纵向切片，而非横向扫
+
+1. 先写 hello-world（`Model.read` → `QueryExecutionFactory` → `Reasoner`），在 `Model.read` 打断点单步追调用链——**追一条完整链胜过读 50 个文件**。
+2. 跟接口不跟实现：用 IDE 的 Find Usages / Call Hierarchy，从 `Graph`、`Model` 接口出发看实现。
+3. 读测试（`src/test/java`）——它们是**最好的用法示例**，比 Javadoc 还直白。
+4. 只读公共 API 的 Javadoc + 一个实现，其余等被用到再看。
+
+#### Jena 分层地图（导航坐标系）
+
+```
+jena-fuseki         → HTTP 服务（SPARQL 端点）
+jena-arq            → SPARQL 引擎 (org.apache.jena.sparql/query/update)
+jena-core
+  ├─ org.apache.jena.rdf.model   → Model/Resource/Statement（高层，日常用）★从这里入
+  ├─ org.apache.jena.reasoner    → Reasoner/InfModel（推理）
+  └─ org.apache.jena.graph       → Node/Triple/Graph（最底层裸图）★最枯燥，别先读
+jena-tdb / dboe     → 磁盘存储
+jena-commonsrdf     → Commons RDF 抽象
+```
+
+关键：日常面对的是 `Model`（高层），它背后才是一个 `Graph`。从 `org.apache.jena.graph` 起步 = 先学 CPU 指令集再学编程。读源码应从 `Model` 入手，再看它如何用 `Graph`。
+
+#### 三个让你枯燥/困惑的已知坑
+
+1. **包名迁移**：老代码/文档用 `com.hp.hpl.jena.*`，Jena 3 起改成 `org.apache.jena.*`——网上大量过时示例对不上源码，不是你错。
+2. **Graph vs Model**：`Graph` 是裸三元组，`Model` 是高层资源/属性封装，混淆这两个是新手最大障碍。
+3. **15 年历史包袱**：很多 Factory 抽象为兼容旧版本存在，只理解当前 API 契约，别试图还原每个历史决策。
+
+#### 更好的起步资源
+
+- 官方 tutorial + 例子仓库，照抄跑通再说。
+- 《Learning SPARQL》（Bob DuCharme）学查询，比读 ARQ 源码高效百倍。
+- 最小端到端项目：读文件 → 查询 → 推理 → SHACL 校验，跑通一遍，理解比读源码深得多。
+
+> 一句话：**不要"读"源码，要"用"源码再"追"源码——带具体问题追一条调用链，胜过顺序读一万行；若你正在最抽象的底层，往上退两层（Model / tutorial）枯燥感立消。**
+
+### 12.4 一句话总结
 
 > W3C 栈缺的从来不是技术，是建模劳动力；LLM 补上了这块短板。于是可以"灌数据 → LLM 起草 schema → 人审校 → 机器验证 → 推理兜底"地跑起来，而不再需要专家先闭关设计全局本体。而且建模要按需——简单场景朴素 RAG / 传统查询就够，OWL 只在必要处引入。**自动化负责快，验证与审校负责稳，推理负责确定性，时间负责"何时正确"，按需负责不浪费——五者合起来，才是 LLM 时代可信本体建模的完整姿势。**
 
