@@ -94,6 +94,8 @@ public final class AguiRunProjection {
             case "reasoning" -> {
                 reasoning(Objects.toString(event.content(), ""));
             }
+            case "execution_plan" -> activity("plan-" + runId, "h-agent.execution-plan",
+                    Map.of("plan", event.payload()));
             case "agent_step" -> {
                 AgentStepPayloadDto step = (AgentStepPayloadDto) event.payload();
                 String key = "step-" + step.invocationId() + "-" + step.nodeId();

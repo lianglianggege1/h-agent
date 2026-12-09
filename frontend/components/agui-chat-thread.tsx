@@ -5,6 +5,7 @@ import { CopilotChat, CopilotChatInput, useAgent, useCopilotKit, useRenderTool, 
 import { apiFetch } from "@/lib/http";
 import { getChatSessionMessage, getChatSessionMessages, type ChatSessionMessage } from "@/lib/chat-sessions";
 import { uploadChatResource, type UploadedResource } from "@/lib/resource-upload";
+import { ExecutionPlanActions, executionPlanActivity, executionPlanSchema } from "@/components/execution-plan-card";
 import { ToolResult, ResourceReferenceContext } from "@/components/agui-cards";
 import { ReferencedUserMessage, UserMessageEditContext } from "@/components/agui-user-message";
 import { orderProductMessages, productHistoryMessages } from "@/lib/agui-messages";
@@ -94,8 +95,22 @@ const ProductInput = Object.assign(ThreadInput, CopilotChatInput);
 
 function ThreadView(props: CopilotChatViewProps) {
   const actions = useContext(Actions);
+  const renderMessages = (messages: Parameters<typeof orderProductMessages>[0]) => {
+    // Keep one current card per plan version in the product view. Older versions remain readable.
+    const versions = new Set<number>();
+    const visible = messages.slice().reverse().filter((message) => {
+      if (message.role !== "activity" || message.activityType !== executionPlanActivity) return true;
+      const payload = executionPlanSchema.safeParse(message.content);
+      if (!payload.success) return false;
+      const version = payload.data.plan.version;
+      if (versions.has(version)) return false;
+      versions.add(version);
+      return true;
+    }).reverse();
+    return orderProductMessages(visible);
+  };
   return <CopilotChat.View {...props}
-    messageView={{ transformMessages: orderProductMessages, userMessage: ReferencedUserMessage }}
+    messageView={{ transformMessages: renderMessages, userMessage: ReferencedUserMessage }}
     onSubmitMessage={(value) => {
       if (!actions || actions.disabled) return;
       actions.submit(value);
@@ -132,6 +147,12 @@ function ChatThreadContent({ threadId, onChanged, orderAssistant = false, docume
   }, []);
   const threadElement = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const latestPlan = agent.messages.reduce<ReturnType<typeof executionPlanSchema.parse>["plan"] | undefined>(
+    (latest, message) => {
+      if (message.role !== "activity" || message.activityType !== executionPlanActivity) return latest;
+      const parsed = executionPlanSchema.safeParse(message.content);
+      return parsed.success && (!latest || parsed.data.plan.version >= latest.version) ? parsed.data.plan : latest;
+    }, undefined);
   const historyMessages = useRef<ChatSessionMessage[]>([]);
   const onChangedRef = useRef(onChanged);
   const runFailed = useRef(false);
@@ -419,6 +440,8 @@ function ChatThreadContent({ threadId, onChanged, orderAssistant = false, docume
         }
       },
     }}>
+    <ExecutionPlanActions.Provider value={{ latest: latestPlan, running: agent.isRunning,
+      disabled: !isReady || agent.isRunning || uploading || waiting || busy, submit: (text) => void submit(text) }}>
     <DocumentEditorContext.Provider value={onEditDocument ?? null}>
     <Actions.Provider value={{ submit: (value) => void submit(value), addFile: () => setPickerOpen(true),
       disabled: !isReady || agent.isRunning || uploading || waiting || busy, attachments, uploading,
@@ -438,6 +461,7 @@ function ChatThreadContent({ threadId, onChanged, orderAssistant = false, docume
     </UserMessageEditContext.Provider>
     </Actions.Provider>
     </DocumentEditorContext.Provider>
+    </ExecutionPlanActions.Provider>
     </ResourceReferenceContext.Provider>
     </OrderReferenceContext.Provider>
   </section>;

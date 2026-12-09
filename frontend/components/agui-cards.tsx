@@ -21,6 +21,7 @@ import type { PreviewResource } from "@/lib/file-preview";
 import { DocumentTaskCard } from "@/components/document-panel";
 import type { DocumentTask } from "@/lib/documents";
 import { ChatChartCard } from "@/components/chat-chart-card";
+import { ExecutionPlanCard, executionPlanActivity, executionPlanSchema } from "@/components/execution-plan-card";
 import { chatChartSchema } from "@/lib/chat-chart";
 
 const statusLabels: Record<string, string> = {
@@ -287,6 +288,7 @@ function SubagentCard({ content }: { content: { subagent: HarnessSubagentSummary
 }
 
 export const activityRenderers = [
+  { activityType: executionPlanActivity, content: executionPlanSchema, render: ExecutionPlanCard },
   { activityType: "h-agent.chart", content: z.object({ chart: chatChartSchema }), render: ChatChartCard },
   { activityType: "h-agent.document", content: z.object({ task: z.custom<DocumentTask>() }), render: DocumentTaskCard },
   { activityType: "h-agent.order", content: z.custom<OrderCardContent>(), render: OrderCard },

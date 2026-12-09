@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PLAN_EXECUTION_AGENT_ID } from "@/lib/chat-agent-mode";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { CopilotKit } from "@copilotkit/react-core/v2";
@@ -57,7 +58,7 @@ function ChatWorkspace() {
   const sessionId = open?.session.sessionId ?? null;
   const harness = open?.session.runtimeType === "HARNESS_STREAMING";
   const standard = open?.session.agentId === standardId;
-  const documentTools = standard || open?.session.agentId === harnessId;
+  const documentTools = standard || open?.session.agentId === harnessId || open?.session.agentId === PLAN_EXECUTION_AGENT_ID;
 
   const hydrate = useCallback((detail: ChatSessionOpen) => {
     currentSession.current = detail;

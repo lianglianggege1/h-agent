@@ -43,7 +43,7 @@ test("pause offers continue for an empty draft and sends typed text as a new mes
   };
   const stubs = {
     "./file-preview": { useFilePreview: () => null, FilePreviewProvider: function FilePreviewProvider({ children }) { return children; } },
-    "./document-panel": { DocumentTaskSync: () => null },
+    "./document-panel": { DocumentEditorContext: React.createContext(null), DocumentTaskSync: () => null },
     "@/lib/document-activities": { mergeDocumentTaskActivities: (messages) => messages },
     "@copilotkit/react-core/v2": { ...sdk, CopilotChat: Chat, useCopilotKit: () => ({ copilotkit }), useRenderTool: () => {},
       useAgent: () => {
@@ -59,6 +59,7 @@ test("pause offers continue for an empty draft and sends typed text as a new mes
     "@/lib/chat-sessions": { getChatSessionMessages: async () => ({ messages: [], hasMore: false, nextBeforeSeq: null }) },
     "@/lib/resource-upload": {},
     "@/components/agui-cards": { ResourceReferenceContext: React.createContext(null) },
+    "@/components/execution-plan-card": { ExecutionPlanActions: React.createContext(null), executionPlanActivity: "h-agent.execution-plan" },
     "@/components/agui-user-message": { UserMessageEditContext: React.createContext(null) },
     "@/lib/agui-messages": { productHistoryMessages: (messages) => messages, orderProductMessages: (messages) => messages },
     "@/lib/agui-media-updates": { pendingMediaMessageIds: () => [] },

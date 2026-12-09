@@ -1,4 +1,5 @@
 export const STANDARD_AGENT_ID = "standard-chat";
+export const PLAN_EXECUTION_AGENT_ID = "plan-execution-assistant";
 export const HARNESS_AGENT_ID = "harness-agent";
 export const STANDARD_RUNTIME_TYPE = "STANDARD_STREAMING_CHAT";
 export const DOMAIN_RUNTIME_TYPE = "AGENTIC_SYNC";

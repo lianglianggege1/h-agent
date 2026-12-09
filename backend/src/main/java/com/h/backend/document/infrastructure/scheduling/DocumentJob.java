@@ -1,5 +1,6 @@
 package com.h.backend.document.infrastructure.scheduling;
 
+import com.h.capabilities.chat.domain.agent.ChatAgentIds;
 import com.h.backend.chat.application.AgentRunService;
 import com.h.backend.chat.application.ChatService;
 import com.h.backend.chat.application.ChatSessionService;
@@ -256,6 +257,12 @@ public class DocumentJob {
                     });
             log.info("Document continuation cancelled for archived session traceId={} taskId={} sessionId={}",
                     task.getTraceId(), task.getId(), task.getSessionId());
+            return;
+        }
+        // A plan resumes through its saved steps and chat activity. The document job supplies the source only.
+        if (ChatAgentIds.PLAN_EXECUTION.equals(meta.agentId())) {
+            repository.change(task.getUserId(), task.getSessionId(), task.getId(),
+                    current -> current.setResumeStatus("DONE"));
             return;
         }
         String prompt =

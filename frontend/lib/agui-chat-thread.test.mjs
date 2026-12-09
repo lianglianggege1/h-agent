@@ -75,7 +75,7 @@ test("idle order refresh keeps the draft editable and image references synchroni
   agent.subscribe({ onMessagesChanged: () => { writes++; } });
   const stubs = {
     "./file-preview": { useFilePreview: () => null, FilePreviewProvider: function FilePreviewProvider({ children }) { return children; } },
-    "./document-panel": { DocumentTaskSync: () => React.createElement("div", { "data-document-sync": true }) },
+    "./document-panel": { DocumentEditorContext: React.createContext(null), DocumentTaskSync: () => React.createElement("div", { "data-document-sync": true }) },
     "@/lib/document-activities": { mergeDocumentTaskActivities: (messages) => messages },
     "@copilotkit/react-core/v2": { ...sdk, CopilotChat: Chat, useAgent,
       useCopilotKit: () => ({ copilotkit }), useRenderTool: () => {} },
@@ -86,6 +86,7 @@ test("idle order refresh keeps the draft editable and image references synchroni
     },
     "@/lib/resource-upload": {},
     "@/components/agui-cards": cards.exports,
+    "@/components/execution-plan-card": { ExecutionPlanActions: React.createContext(null), executionPlanActivity: "h-agent.execution-plan" },
     "@/components/agui-user-message": { ReferencedUserMessage: sdk.CopilotChatUserMessage,
       UserMessageEditContext: React.createContext(null) },
     "@/lib/agui-messages": aguiMessages,

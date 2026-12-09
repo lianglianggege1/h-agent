@@ -196,6 +196,18 @@ public class DocumentWorkflow {
             String format,
             String name,
             List<String> sourceIds) {
+        return generate(user, session, markdown, format, name, sourceIds, null);
+    }
+
+    /** A plan step retains its delivery identity when a later chat turn resumes it. */
+    public String generateForPlan(Long user, String session, String markdown, String format,
+                                  String name, List<String> sourceIds, String stepKey) {
+        return generate(user, session, markdown, format, name, sourceIds,
+                java.util.Objects.requireNonNull(stepKey));
+    }
+
+    private String generate(Long user, String session, String markdown, String format, String name,
+                            List<String> sourceIds, String stepKey) {
         assets.session(user, session);
         if (markdown == null
                 || markdown.isBlank()
@@ -221,7 +233,7 @@ public class DocumentWorkflow {
         task.setFileName(fileName.substring(0, Math.min(180, fileName.length())) + "." + extension);
         task.setSources(new ArrayList<>(sources));
         task.setRequestKey(
-                hash(
+                stepKey != null ? hash("plan-generate", stepKey) : hash(
                         "generate",
                         String.valueOf(task.getAnchorMessageId()),
                         markdown,

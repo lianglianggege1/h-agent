@@ -3,11 +3,13 @@ package com.h.backend.chat.domain.agent;
 import com.h.agent.observability.lifecycle.ObservationScope;
 import com.h.agent.observability.semantic.SemanticContent;
 import com.h.agent.observability.semantic.SemanticMessage;
+import com.h.backend.chat.application.agui.ChatTurnOperation;
 import com.h.backend.chat.interfaces.dto.AgentStepPayloadDto;
 import com.h.capabilities.chat.interfaces.dto.ChatSessionMessageDto;
 import com.h.backend.chat.interfaces.dto.ChatStreamEvent;
 import com.h.backend.chat.application.AgentRunService;
 import com.h.backend.memory.application.SuccessfulTurnCommitter;
+import com.h.backend.chat.infrastructure.ai.plan.PlanExecutionAssistant;
 import com.h.capabilities.memory.domain.MemoryInvocationContext;
 import dev.langchain4j.agentic.scope.ResultWithAgenticScope;
 import dev.langchain4j.invocation.InvocationParameters;
@@ -51,7 +53,7 @@ public class AgenticSyncExecutor implements ChatAgentExecutor {
         Thread executingThread = Thread.currentThread();
         if (cancellation != null) cancellation.onCancel(executingThread::interrupt);
         agentStepEventBridge.register(command.memoryId(), payload -> emitAgentStep(command, payload));
-        if (cancellation != null) agentStepEventBridge.registerExecution(command.memoryId(),
+        agentStepEventBridge.registerExecution(command.memoryId(),
                 event -> emitIfActive(command.sink(), event),
                 () -> com.h.backend.chat.application.agui.ChatExecutionCancellation.check(command.sink()));
         try {
@@ -108,7 +110,15 @@ public class AgenticSyncExecutor implements ChatAgentExecutor {
                 beanClass -> AgenticChatMethodResolver.requireChatMethod(agentBean));
         try {
             InvocationParameters parameters = memoryInvocationContext(command).toInvocationParameters();
-            Object result = chatMethod.invoke(agentBean, command.memoryId(), command.userMessage(), parameters);
+            String message = command.userMessage();
+            if (agentBean instanceof PlanExecutionAssistant) {
+                parameters.put(com.h.capabilities.memory.application.AgentMemoryContext.KEY, AgentMemoryContexts.from(command));
+                parameters.put(PlanExecutionAssistant.ATTACHMENTS, command.resources().stream()
+                        .map(resource -> resource.fileName() + " (" + resource.id() + ")").toList());
+                var operation = ChatTurnOperation.from(command.sink());
+                if (operation != null && "continue".equals(operation.action())) message = "继续执行";
+            }
+            Object result = chatMethod.invoke(agentBean, command.memoryId(), message, parameters);
             if (result == null) {
                 return null;
             }

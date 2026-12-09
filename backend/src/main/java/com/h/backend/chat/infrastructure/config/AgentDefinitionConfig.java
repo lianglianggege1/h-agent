@@ -9,6 +9,7 @@ import com.h.backend.chat.infrastructure.ai.Agents;
 import com.h.backend.chat.infrastructure.ai.HAssistant;
 import com.h.backend.chat.infrastructure.ai.carrentalassistant.services.CarRentalAssistant;
 import com.h.backend.chat.infrastructure.ai.carrentalassistant.services.ExportAssistant;
+import com.h.backend.chat.infrastructure.ai.plan.PlanExecutionAssistant;
 import io.agentscope.harness.agent.HarnessAgent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
@@ -105,6 +106,14 @@ public class AgentDefinitionConfig {
                 AgentRuntimeType.AGENTIC_SYNC,
                 true
         );
+    }
+
+    @Bean
+    public AgentDefinition planExecutionAgent(PlanExecutionAssistant assistant) {
+        return new AgentDefinition(ChatAgentIds.PLAN_EXECUTION, "计划执行助手", "规划",
+                List.of("任务拆解", "顺序执行", "文档交付"),
+                "为复杂任务制定计划，逐步读取资料、分析并交付结果",
+                assistant, AgentRuntimeType.AGENTIC_SYNC, true);
     }
 
     @Bean
