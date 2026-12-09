@@ -90,6 +90,14 @@ class RescueKnowledgeTest {
         service().search(user,Map.of("query","rescue"));
         assertEquals(new ObjectMapper().readTree("{\"query\":\"rescue\",\"mode\":\"mix\"}"),new ObjectMapper().readTree(queryRequest.get()));
     }
+    @Test void graphSearchRequiresMixAndNeverSilentlyUsesNaiveMode() {
+        config.setMode("naive");
+        assertTrue(service().searchGraph(user, "GH-17").contains("graph_mode_required"));
+        assertEquals(0, calls.get());
+        config.setMode("mix");
+        assertTrue(service().searchGraph(user, "GH-17").contains("raw evidence"));
+        assertEquals("mix", new ObjectMapper().readTree(queryRequest.get()).path("mode").asText());
+    }
     @Test void configuredNativeControlsAreForwardedWithoutChangingTheModelArguments() throws Exception {
         config.setTopK(41);config.setChunkTopK(23);config.setMaxEntityTokens(6000);config.setMaxRelationTokens(8000);config.setMaxTotalTokens(24000);config.setEnableRerank(false);
         service().search(user,Map.of("query","rescue"));

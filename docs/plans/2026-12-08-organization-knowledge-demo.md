@@ -38,10 +38,29 @@
 
 演示使用虚构数据。规则和证据随 h-agent 后端一同加载。
 
+## 项目 B 的三路联查
+
+在通用助手问 **“联查星河演示项目 B。现在还缺谁确认？补签要准备什么？GH-17 当时为什么退回？”** 这会触发 `investigate_demo_delivery`，从当前申请的制度版本出发做一次完整查询。
+
+| 查询途径 | 回答哪一部分 |
+| --- | --- |
+| Jena 本体和当前模拟流水 | B 绑定星河 `xinghe-v2`。用第 4.2 条的必需角色和当前流水核对 B 是否就绪。RDF 同时提供适用清单和历史案例的资料标识。 |
+| 个人知识库的朴素 RAG | `knowledge_search` 做向量检索，找适用版本的补签清单，读出导出字段清单、脱敏复核报告和接收方及用途说明。个人知识库的版本号是文档修订号，适用制度版本由 RDF 指定的资料标识确定。 |
+| LightRAG GraphRAG | 以 `mix` 模式检索 GH-17。复盘把 GH-17 连到审阅包 PKG-17，退回记录解释了两份附件引用的交付包版本不一致。两份原文命中并有共同审阅包编号时，工具才标为已关联。 |
+
+### 为现有检索服务准备演示资料
+
+1. 用发起聊天的同一账号进入 h-agent **知识库**，上传 [星河 V2 补签清单](../examples/delivery-demo/vector/delivery-xinghe-v2-checklist.txt)，等状态变为已完成。保留文件名。
+2. 在 h-agent 已连接的 LightRAG 工作区中上传 [GH-17 复盘](../examples/delivery-demo/graph/delivery-gh-17-retrospective.txt) 和 [PKG-17 退回记录](../examples/delivery-demo/graph/delivery-pkg-17-return.txt)，等索引完成。配置工作区和查询账号的方式沿用现有接入。`rescue.knowledge.mode` 使用 `mix`。 [LightRAG 部署指南](../../deploy/lightrag-deploy/README.md)
+3. 在通用助手发送上面的提问。预期能看到当前缺项、清单材料和历史退回原因，还可以分别核对三类出处。
+4. 用前面的模拟确认命令录入 `DEMO-B-001`，再问同一个问题。当前结论应更新为就绪，历史案例仍可用于出包前核对。历史退回记录只说明风险，当前结论始终依据 B 的正式规则和本会话流水。
+
+任一路未命中、服务不可用或历史资料无法关联时，组合工具会返回局部结果及分路状态。只导入一份历史资料时可以看到片段，回答里应说明退回原因还缺另一份记录。完整演示需要两套检索服务都能读取各自的资料。
+
 ## 验收
 
 同一组数据核对多项目状态、追溯推演、模拟流水生效、会话之间的状态隔离和合同条件分支。接真实业务数据源时，再加入状态查询超时的案例，验证助手是否能在解释制度的同时说明当前状态未知。
 
 ```bash
-mvn -pl backend -am -Dtest=DeliveryDemoTest,DeliveryDemoToolProviderTest,BundledDeliverySkillTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl backend -am -Dtest=DeliveryDemoTest,DeliveryDemoToolProviderTest,DeliveryEvidenceQueryTest,BundledDeliverySkillTest,RescueKnowledgeTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```

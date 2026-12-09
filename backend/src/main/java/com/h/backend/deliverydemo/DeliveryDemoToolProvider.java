@@ -14,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 @Component
@@ -22,13 +23,16 @@ public final class DeliveryDemoToolProvider implements ToolProvider {
     public static final String SIMULATE = "simulate_demo_delivery_policy";
     public static final String RECORD = "record_demo_delivery_confirmation";
     public static final String PARTICIPATION = "check_demo_partner_participation";
-    public static final Set<String> TOOL_NAMES = Set.of(CURRENT, SIMULATE, RECORD, PARTICIPATION);
+    public static final String INVESTIGATE = "investigate_demo_delivery";
+    public static final Set<String> TOOL_NAMES = Set.of(CURRENT, SIMULATE, RECORD, PARTICIPATION, INVESTIGATE);
 
     private final DeliveryDemo demo;
+    private final DeliveryEvidenceQuery evidenceQuery;
     private final ObjectMapper json;
 
-    public DeliveryDemoToolProvider(DeliveryDemo demo, ObjectMapper json) {
+    public DeliveryDemoToolProvider(DeliveryDemo demo, DeliveryEvidenceQuery evidenceQuery, ObjectMapper json) {
         this.demo = demo;
+        this.evidenceQuery = evidenceQuery;
         this.json = json;
     }
 
@@ -58,17 +62,26 @@ public final class DeliveryDemoToolProvider implements ToolProvider {
         add(tools, PARTICIPATION, "查询星河合作方参会或受托处理原始数据各自的办理条件。用途不明时省略 mode，按返回问题追问。",
                 Map.of("mode", Map.of("type", "string", "enum", List.of("meeting", "raw_data"))), List.of(),
                 args -> demo.participation(optionalString(args, "mode")));
+        add(tools, INVESTIGATE, "三路核对星河演示项目 B：本体和流水核对当前缺项，个人知识库查 V2 补签清单，"
+                        + "LightRAG 查历史案例和对应退回记录。用户问补签材料、类似案例或要求本体与两种 RAG 联查时使用。"
+                        + "分别引用三路证据，partial 时说明缺哪一路。",
+                Map.of(), List.of(), (args, callId) -> evidenceQuery.investigate(context, callId));
         return tools.build();
     }
 
     private void add(ToolProviderResult.Builder tools, String name, String description,
                      Map<String, ?> properties, List<String> required, Function<JsonNode, Object> action) {
+        add(tools, name, description, properties, required, (args, callId) -> action.apply(args));
+    }
+
+    private void add(ToolProviderResult.Builder tools, String name, String description,
+                     Map<String, ?> properties, List<String> required, BiFunction<JsonNode, String, Object> action) {
         var schema = ToolSchemas.schema(Map.of("type", "object", "properties", properties, "required", required));
         var spec = ToolSpecification.builder().name(name).description(description)
                 .parameters((JsonObjectSchema) schema).build();
         tools.add(spec, (call, memoryId) -> {
             try {
-                return json.writeValueAsString(action.apply(json.readTree(call.arguments())));
+                return json.writeValueAsString(action.apply(json.readTree(call.arguments()), call.id()));
             } catch (IllegalArgumentException ex) {
                 return json.writeValueAsString(Map.of("status", "invalid_arguments", "message", ex.getMessage()));
             }

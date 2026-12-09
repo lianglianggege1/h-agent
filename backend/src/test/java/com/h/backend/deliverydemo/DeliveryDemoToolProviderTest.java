@@ -1,5 +1,7 @@
 package com.h.backend.deliverydemo;
 
+import com.h.backend.rescue.RescueKnowledge;
+import com.h.capabilities.knowledge.application.KnowledgeTools;
 import com.h.capabilities.memory.application.AgentMemoryContext;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.UserMessage;
@@ -12,14 +14,45 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class DeliveryDemoToolProviderTest {
+    @Test
+    void combinedToolStillReturnsTheCurrentDecisionWhenRetrievalCannotLinkTheCase() {
+        var json = new ObjectMapper();
+        var demo = new DeliveryDemo();
+        try {
+            var knowledge = mock(KnowledgeTools.class);
+            when(knowledge.execute(any(), eq("demo-call"), eq("knowledge_search"), anyMap()))
+                    .thenReturn("{\"status\":\"UNAVAILABLE\"}");
+            var graph = mock(RescueKnowledge.class);
+            when(graph.searchGraph(any(), contains("GH-17"))).thenReturn("""
+                    {"status":"success","evidence":[
+                      {"source_file":"delivery-gh-17-retrospective.txt","excerpt":"GH-17 使用 PKG-17。","reference_id":"1"},
+                      {"source_file":"delivery-pkg-17-return.txt","excerpt":"PKG-91 退回。","reference_id":"2"}
+                    ]}
+                    """);
+            var provider = new DeliveryDemoToolProvider(demo, new DeliveryEvidenceQuery(demo, knowledge, graph, json), json);
+            var result = call(provider.provideTools(request("evidence-chat")), "investigate_demo_delivery", "{}", json);
+
+            assertThat(result.get("status").asString()).isEqualTo("partial");
+            assertThat(result.get("current").get("projects").get(0).get("status").asString()).isEqualTo("blocked");
+            assertThat(result.get("vectorRag").get("status").asString()).isEqualTo("unavailable");
+            assertThat(result.get("graphRag").get("status").asString()).isEqualTo("incomplete_case");
+            assertThat(result.get("linkedPackage").isNull()).isTrue();
+        } finally {
+            demo.close();
+        }
+    }
+
     @Test
     void simulationLeavesOfficialTermsIntactAndRecordedConfirmationChangesTheNextAnswer() {
         var json = new ObjectMapper();
         var demo = new DeliveryDemo();
         try {
-            var provider = new DeliveryDemoToolProvider(demo, json);
+            var provider = new DeliveryDemoToolProvider(demo, mock(DeliveryEvidenceQuery.class), json);
             var tools = provider.provideTools(request("delivery-chat"));
             var simulation = call(tools, "simulate_demo_delivery_policy", """
                     {"version":"xinghe-v2"}

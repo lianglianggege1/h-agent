@@ -43,6 +43,28 @@ final class DeliveryPolicyGraph implements AutoCloseable {
     record Evidence(String file, String clause, String quote) {}
     record Role(String id, String label) {}
     record Policy(String customerId, String customer, LocalDate effectiveFrom, List<Role> roles, Evidence evidence) {}
+    record EvidenceProfile(String checklistFile, String historicalCase, String caseFile, String reviewFile) {}
+
+    synchronized EvidenceProfile evidenceProfile(String version) {
+        var sparql = new ParameterizedSparqlString(PREFIXES + """
+                SELECT ?checklist ?caseId ?caseFile ?reviewFile WHERE {
+                  ?policy a d:DeliveryPolicy ; d:version ?version ; d:evidenceProfile ?profile .
+                  ?profile d:checklistFile ?checklist ; d:historicalCase ?caseId ;
+                           d:caseFile ?caseFile ; d:reviewFile ?reviewFile .
+                }
+                """);
+        sparql.setLiteral("version", version);
+        try (var query = QueryExecution.create(sparql.asQuery(), rules)) {
+            var rows = query.execSelect();
+            if (!rows.hasNext()) {
+                throw new IllegalStateException("没有为此版本配置演示检索资料 " + version);
+            }
+            var row = rows.next();
+            return new EvidenceProfile(row.getLiteral("checklist").getString(),
+                    row.getLiteral("caseId").getString(), row.getLiteral("caseFile").getString(),
+                    row.getLiteral("reviewFile").getString());
+        }
+    }
 
     synchronized Policy policy(String version) {
         var sparql = new ParameterizedSparqlString(PREFIXES + """

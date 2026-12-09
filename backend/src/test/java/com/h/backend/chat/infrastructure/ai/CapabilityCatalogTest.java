@@ -38,7 +38,8 @@ class CapabilityCatalogTest {
         assertThat(actual).contains("read_session_document").hasSize(27);
         assertThat(names).containsAll(actual).contains("show_chart", "read_chat_chart", "get_chart_option_guide",
                         "search_lightrag_knowledge", "get_demo_delivery_status", "simulate_demo_delivery_policy",
-                        "record_demo_delivery_confirmation", "check_demo_partner_participation").hasSize(51);
+                        "record_demo_delivery_confirmation", "check_demo_partner_participation",
+                        "investigate_demo_delivery").hasSize(52);
     }
 
     @Test

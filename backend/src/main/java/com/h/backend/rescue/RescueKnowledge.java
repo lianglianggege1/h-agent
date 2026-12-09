@@ -32,6 +32,11 @@ public class RescueKnowledge {
     }
     public boolean allowedRoom(Long user,String room){return enabled() && user!=null && config.getAllowedUserIds().contains(user)
             && config.getAllowedRoomIds().contains(room) && rooms!=null && rooms.canAccess(user,room);}
+    public String searchGraph(AgentMemoryContext context, String query) {
+        if (!allowed(context)) return "{\"status\":\"denied\"}";
+        if (!"mix".equals(config.getMode())) return "{\"status\":\"graph_mode_required\"}";
+        return search(context, Map.of("query", query));
+    }
     public String search(AgentMemoryContext ctx,Map<String,Object> args){
         if(!allowed(ctx)) return "{\"status\":\"denied\"}";
         if(args==null || args.size()!=1 || !(args.get("query") instanceof String query) || query.isBlank() || query.length()>2000)

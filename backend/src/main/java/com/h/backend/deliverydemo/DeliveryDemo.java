@@ -42,6 +42,10 @@ public final class DeliveryDemo {
         return assess(session, projectId, null);
     }
 
+    DeliveryPolicyGraph.EvidenceProfile evidenceProfile(String version) {
+        return graph.evidenceProfile(version);
+    }
+
     public Report simulate(Session session, String version) {
         if (version == null || version.isBlank()) {
             throw new IllegalArgumentException("请指定假设制度版本，例如 xinghe-v2");

@@ -8,7 +8,15 @@ d:PolicyShape a sh:NodeShape ;
     sh:property [ sh:path d:version ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
     sh:property [ sh:path d:customer ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:class d:Customer ] ;
     sh:property [ sh:path d:effectiveFrom ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
-    sh:property [ sh:path d:requiresRole ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:class d:ApprovalRole ] .
+    sh:property [ sh:path d:requiresRole ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:class d:ApprovalRole ] ;
+    sh:property [ sh:path d:evidenceProfile ; sh:maxCount 1 ; sh:class d:EvidenceProfile ] .
+
+d:EvidenceProfileShape a sh:NodeShape ;
+    sh:targetClass d:EvidenceProfile ;
+    sh:property [ sh:path d:checklistFile ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path d:historicalCase ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path d:caseFile ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path d:reviewFile ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] .
 
 d:ModeShape a sh:NodeShape ;
     sh:targetClass d:ParticipationMode ;

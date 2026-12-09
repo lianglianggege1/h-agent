@@ -1,6 +1,6 @@
 ---
 name: h-agent-delivery-demo
-description: 查询星河、北辰的 A/B/C 演示项目交付状态，解释适用制度，推演新版影响，核对合作方参会和接触原始数据的办理条件。
+description: 查询星河、北辰的 A/B/C 演示项目交付状态，推演新版影响，核对合作方用途，以及联查 B 的制度、补签清单和历史退回案例。
 ---
 
 # 跨项目交付演示
@@ -10,3 +10,4 @@ description: 查询星河、北辰的 A/B/C 演示项目交付状态，解释适
 3. 用户同时明确要求录入模拟确认并提供流水号时，调用 `record_demo_delivery_confirmation`。成功后重新查询该项目，用新返回的状态和流水回答。
 4. 用户问星河合作方怎样参与项目时，调用 `check_demo_partner_participation`。已知用途传 `meeting` 或 `raw_data`。工具返回 `needs_clarification` 时，先问它返回的用途问题。
 5. 用户要交付简报时，先查当前状态，再根据工具结果列出状态变化、待办、条款与流水。需要实际文件时，按当前会话可用的文档能力生成。
+6. 用户问 B 的补签材料、历史退回原因或要求三路联查时，调用 `investigate_demo_delivery`。先用当前流水和制度解释 B 的状态，再引用个人知识库清单和 LightRAG 的历史复盘。只有工具返回 `linkedPackage` 时，才把两份历史资料连成一个案例。用 `vectorRag` 和 `graphRag` 的实际状态说明哪一部分证据缺失。

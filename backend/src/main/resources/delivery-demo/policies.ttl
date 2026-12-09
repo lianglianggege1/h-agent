@@ -17,7 +17,14 @@ d:xinghe-v2 a d:DeliveryPolicy ;
     d:version "xinghe-v2" ; d:customer d:xinghe ;
     d:effectiveFrom "2026-12-01"^^xsd:date ;
     d:requiresRole d:project-manager, d:customer-data-owner ;
-    d:sourceFile "xinghe-v2-4.2.txt" ; d:clause "4.2" .
+    d:sourceFile "xinghe-v2-4.2.txt" ; d:clause "4.2" ;
+    d:evidenceProfile d:xinghe-v2-delivery-evidence .
+
+d:xinghe-v2-delivery-evidence a d:EvidenceProfile ;
+    d:checklistFile "delivery-xinghe-v2-checklist.txt" ;
+    d:historicalCase "GH-17" ;
+    d:caseFile "delivery-gh-17-retrospective.txt" ;
+    d:reviewFile "delivery-pkg-17-return.txt" .
 
 d:beichen-v1 a d:DeliveryPolicy ;
     d:version "beichen-v1" ; d:customer d:beichen ;
