@@ -19,6 +19,7 @@
         <lombok.version>1.18.48</lombok.version>
         <agentscope.version>2.0.2</agentscope.version>
         <xxl-job.version>3.4.1</xxl-job.version>
+        <jena.version>6.3.0</jena.version>
     </properties>
 
     <repositories>
@@ -89,6 +90,11 @@
     </dependencyManagement>
 
     <dependencies>
+        <dependency>
+            <groupId>org.apache.jena</groupId>
+            <artifactId>jena-shacl</artifactId>
+            <version>${jena.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.h</groupId>
             <artifactId>agent-capabilities</artifactId>

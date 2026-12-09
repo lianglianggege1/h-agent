@@ -1,0 +1,5 @@
+schemaVersion: 1
+key: h-agent-delivery-demo
+displayName: 跨项目交付演示
+capabilities:
+  scripts: false

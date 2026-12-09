@@ -4,6 +4,7 @@ import com.h.capabilities.chart.ChatChart;
 import com.h.capabilities.document.domain.DocumentInstructions;
 import com.h.capabilities.knowledge.application.KnowledgeToolContract;
 import com.h.capabilities.memory.application.MemoryToolContract;
+import com.h.backend.deliverydemo.DeliveryDemoToolProvider;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -58,6 +59,13 @@ public final class CapabilityCatalog {
                 调整已有图表时用 read_chat_chart 读取；常见图沿用已保存的 view 和 table，按用户要求修改后再发布。成功后简述观察结果。
                 """, ChatChart.TOOL_NAME, "read_chat_chart", "get_chart_option_guide"));
         if (runtime == Runtime.STANDARD_CHAT) {
+            common.add(capability("delivery-demo", "演示跨项目交付状态、制度推演与合作方办理条件", """
+                    星河、北辰的 A/B/C 交付演示，以及制度变更和合作方用途问题，调用交付演示工具。
+                    技能目录提供 h-agent-delivery-demo 时，先激活它。
+                    询问现在或刚发生的状态，重新查询。回答使用工具返回的版本、条款和流水，显式标记模拟推演。
+                    只有用户明确要求录入模拟确认且提供流水号时，才调用录入工具。
+                    """, DeliveryDemoToolProvider.CURRENT, DeliveryDemoToolProvider.SIMULATE,
+                    DeliveryDemoToolProvider.RECORD, DeliveryDemoToolProvider.PARTICIPATION));
             common.add(capability("image", "生成或修改静态图片", "", "generateImage"));
             common.add(capability("workspace", "处理当前会话文件并交付文件", "",
                     "read_file", "write_file", "edit_file", "list_files", "delete_file", "move_file", "send_file_to_chat"));

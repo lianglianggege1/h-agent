@@ -1,0 +1,27 @@
+@prefix d: <https://example.org/h-agent/delivery/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+d:PolicyShape a sh:NodeShape ;
+    sh:targetClass d:DeliveryPolicy ;
+    sh:property [ sh:path d:version ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path d:customer ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:class d:Customer ] ;
+    sh:property [ sh:path d:effectiveFrom ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
+    sh:property [ sh:path d:requiresRole ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:class d:ApprovalRole ] .
+
+d:ModeShape a sh:NodeShape ;
+    sh:targetClass d:ParticipationMode ;
+    sh:property [ sh:path d:mode ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "meeting" "raw_data" ) ] ;
+    sh:property [ sh:path d:customer ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:class d:Customer ] ;
+    sh:property [ sh:path d:requires ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] .
+
+d:SourceShape a sh:NodeShape ;
+    sh:targetClass d:DeliveryPolicy, d:ParticipationMode ;
+    sh:property [ sh:path d:sourceFile ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+                  sh:pattern "^[a-zA-Z0-9.-]+[.]txt$" ] ;
+    sh:property [ sh:path d:clause ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] .
+
+d:LabelShape a sh:NodeShape ;
+    sh:targetClass d:Customer, d:ApprovalRole ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] .

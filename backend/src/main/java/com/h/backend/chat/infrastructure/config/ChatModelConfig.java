@@ -23,6 +23,7 @@ import com.h.backend.generation.interfaces.tool.ImageToVideoTool;
 import com.h.backend.automation.interfaces.tool.LangChain4jAutomationTool;
 import com.h.capabilities.chart.ChatChartTools;
 import com.h.backend.chat.application.chart.ChatChartHistory;
+import com.h.backend.deliverydemo.DeliveryDemoToolProvider;
 import com.h.capabilities.skill.application.SkillRuntimeService;
 import com.h.backend.skill.application.SkillRuntimeToolProvider;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
@@ -159,6 +160,7 @@ public class ChatModelConfig {
                                  AgentObservability observability,
                                  ChatChartTools chartTools,
                                  ChatChartHistory chartHistory,
+                                 DeliveryDemoToolProvider deliveryDemoToolProvider,
                                  com.h.backend.document.application.SessionDocumentCanvas canvases) {
         List<ToolProvider> toolProviders = new ArrayList<>();
         // 静态工具走 provider 接缝注册：观测装饰器在每次请求构建时捕获当前观测上下文，
@@ -176,6 +178,7 @@ public class ChatModelConfig {
         }), observability, "langchain4j"));
         toolProviders.add(new ObservingToolProvider(memoryToolProvider, observability, "langchain4j"));
         toolProviders.add(new ObservingToolProvider(knowledgeToolProvider, observability, "langchain4j"));
+        toolProviders.add(new ObservingToolProvider(deliveryDemoToolProvider, observability, "langchain4j"));
         // Skill 工具集按请求固定快照解析：activate_skill / read_skill_resource 由
         // SkillRuntimeToolProvider 依据本次执行的 Runtime Snapshot 提供。
         toolProviders.add(new ObservingToolProvider(

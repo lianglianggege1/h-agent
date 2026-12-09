@@ -158,6 +158,11 @@ skill-platform:
       revision: "4"
       bundled: true
       required-tools: [show_chart]
+    - key: h-agent-delivery-demo
+      display-name: 跨项目交付演示
+      revision: "1"
+      bundled: true
+      required-tools: [get_demo_delivery_status, simulate_demo_delivery_policy, record_demo_delivery_confirmation, check_demo_partner_participation]
   nacos:
     server-addr: ${NACOS_SKILLS_SERVER_ADDR:${NACOS_SERVER_ADDR:169.254.210.181:8848}}
     namespace: ${NACOS_SKILLS_NAMESPACE:${NACOS_NAMESPACE:bc2a5f7e-0ab7-452c-849c-13527706651f}}

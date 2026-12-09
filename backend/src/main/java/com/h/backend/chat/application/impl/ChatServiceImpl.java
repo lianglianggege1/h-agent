@@ -19,6 +19,7 @@ import com.h.backend.chat.domain.agent.ChatAgentExecutionCommand;
 import com.h.backend.chat.domain.agent.ChatAgentExecutor;
 import com.h.backend.chat.domain.agent.HAssistantStreamingExecutor;
 import com.h.backend.chat.infrastructure.ai.HAssistant;
+import com.h.backend.deliverydemo.DeliveryDemoToolProvider;
 import com.h.capabilities.chat.interfaces.dto.ChatMessageResourceDto;
 import com.h.backend.chat.interfaces.dto.ChatMessageResourceUseDto;
 import com.h.capabilities.chat.interfaces.dto.ChatSessionMessageDto;
@@ -48,6 +49,7 @@ import reactor.core.publisher.FluxSink;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -490,10 +492,12 @@ public class ChatServiceImpl implements ChatService {
             // 顶层 Agent 请求开始时固定 Skill 快照（设计 §14.1）：Subagent 不自动加载；
             // 任一必需 Artifact 失败时在 model 调用前明确失败，不静默少加载。
             if (skillRuntimeService != null && !address.subagent()) {
-                if (agent.runtimeType() == AgentRuntimeType.STANDARD_STREAMING_CHAT
-                        && com.h.backend.chat.application.agui.ChatExecutionCancellation.from(sink) != null) {
-                    skillRuntimeService.snapshotForTopLevelRun(userId, runHandle.id(), memoryId,
-                            Set.of(ChatChart.TOOL_NAME));
+                if (agent.runtimeType() == AgentRuntimeType.STANDARD_STREAMING_CHAT) {
+                    Set<String> skillTools = new HashSet<>(DeliveryDemoToolProvider.TOOL_NAMES);
+                    if (com.h.backend.chat.application.agui.ChatExecutionCancellation.from(sink) != null) {
+                        skillTools.add(ChatChart.TOOL_NAME);
+                    }
+                    skillRuntimeService.snapshotForTopLevelRun(userId, runHandle.id(), memoryId, skillTools);
                 } else {
                     skillRuntimeService.snapshotForTopLevelRun(userId, runHandle.id(), memoryId);
                 }
