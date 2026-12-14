@@ -76,6 +76,11 @@ public class ApprovalRequestServiceImpl implements ApprovalRequestService {
     }
 
     @Override
+    public List<ApprovalRequestDto> listPending(Long userId) {
+        return approvalRequestMapper.listPendingOwned(userId).stream().map(this::toDto).toList();
+    }
+
+    @Override
     public ApprovalRequestDto findPending(Long userId, String sessionId) {
         ApprovalRequestEntity entity = approvalRequestMapper.selectPendingOwned(userId, sessionId);
         return entity == null ? null : toDto(entity);

@@ -1,5 +1,6 @@
 package com.h.backend.chat.interfaces.web;
 
+import com.h.backend.chat.application.ApprovalRequestService;
 import com.h.backend.chat.application.HarnessApprovalService;
 import com.h.backend.chat.infrastructure.config.ChatStreamProperties;
 import com.h.backend.chat.interfaces.dto.ApprovalDecisionRequest;
@@ -28,14 +29,22 @@ import java.time.Duration;
 public class HarnessApprovalController {
 
     private final HarnessApprovalService approvalService;
+    private final ApprovalRequestService requests;
     private final Duration heartbeatInterval;
 
     public HarnessApprovalController(
             HarnessApprovalService approvalService,
+            ApprovalRequestService requests,
             ChatStreamProperties properties
     ) {
+        this.requests = requests;
         this.approvalService = approvalService;
         this.heartbeatInterval = properties.getHeartbeatInterval();
+    }
+
+    @GetMapping("/approvals/pending")
+    public ApiResponse<java.util.List<ApprovalRequestDto>> inbox(@AuthenticationPrincipal AuthUserPrincipal principal) {
+        return ApiResponse.ok(requests.listPending(principal.userId()));
     }
 
     @GetMapping("/agent-sessions/{sessionId}/pending-approval")

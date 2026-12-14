@@ -11,6 +11,8 @@ public interface ApprovalRequestService {
 
     ApprovalRequestDto suspend(SuspendApprovalCommand command);
 
+    List<ApprovalRequestDto> listPending(Long userId);
+
     ApprovalRequestDto findPending(Long userId, String sessionId);
 
     ApprovalRequestDto getOwned(Long userId, String approvalId);

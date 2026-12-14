@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "H Agent",
+    "slug": "h-agent-mobile",
+    "version": "0.1.0",
+    "platforms": ["ios", "android"],
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "hagent",
+    "ios": {
+      "bundleIdentifier": "com.hagent.personal",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "连接局域网中的个人 H Agent 服务。",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
+    },
+    "android": {
+      "package": "com.hagent.personal",
+      "adaptiveIcon": {
+        "backgroundColor": "#5046D9",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "选择图片发送给助手。",
+          "cameraPermission": "拍照并将照片发送给助手。",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

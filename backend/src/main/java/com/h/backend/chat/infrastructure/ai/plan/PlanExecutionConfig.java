@@ -12,6 +12,7 @@ import com.h.capabilities.memory.domain.MemoryInvocationContext;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.invocation.InvocationContext;
 import dev.langchain4j.invocation.InvocationParameters;
+import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.MemoryId;
@@ -66,14 +67,17 @@ public class PlanExecutionConfig {
             @Override
             public boolean isDynamic() { return true; }
         };
-        var executor = AiServices.builder(StepModel.class).chatModel(chatModel)
-                .toolProvider(new ObservingToolProvider(reads, observability, "langchain4j"))
-                .maxToolCallingRoundTrips(12)
-                .build();
         PlanExecutionAssistant.Model model = new PlanExecutionAssistant.Model() {
             public Proposal plan(String input) { return planning.plan(input); }
             public String summarize(String input) { return planning.summarize(input); }
             public Outcome execute(String input, String memoryId, InvocationParameters parameters) {
+                // @MemoryId routes tools and progress. Keep tool history local to this step;
+                // stepInput already contains the persisted outputs of preceding steps.
+                var executor = AiServices.builder(StepModel.class).chatModel(chatModel)
+                        .chatMemoryProvider(id -> MessageWindowChatMemory.withMaxMessages(64))
+                        .toolProvider(new ObservingToolProvider(reads, observability, "langchain4j"))
+                        .maxToolCallingRoundTrips(12)
+                        .build();
                 return executor.execute(input, memoryId, parameters);
             }
         };

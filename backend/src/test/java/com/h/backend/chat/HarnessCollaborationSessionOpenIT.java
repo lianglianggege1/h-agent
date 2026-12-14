@@ -105,7 +105,7 @@ class HarnessCollaborationSessionOpenIT {
     }
 
     @Test
-    void approvalRequestPausesAndResumesTheOriginalRunIdempotently() {
+    void approvalRequestPausesAndResumesTheOriginalRunIdempotently() throws Exception {
         UserEntity user = createUser();
         var opened = chatSessionService.createSession(
                 user.getId(), null, ChatAgentIds.HARNESS, ApprovalMode.DEFAULT, null
@@ -138,10 +138,18 @@ class HarnessCollaborationSessionOpenIT {
         assertEquals(first.approvalId(),
                 approvalRequestService.findPending(user.getId(), sessionId).approvalId());
 
+        String token = jwtTokenProvider.generateToken(user.getId(), user.getEmail(), "USER");
+        mockMvc.perform(get("/api/chat/approvals/pending").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].approvalId").value(first.approvalId()));
+        assertTrue(approvalRequestService.listPending(createUser().getId()).isEmpty());
+
         var resolution = approvalRequestService.decide(
                 user.getId(), first.approvalId(), ApprovalDecision.APPROVE
         );
         assertTrue(resolution.approved());
+        assertTrue(approvalRequestService.listPending(user.getId()).isEmpty());
         assertEquals(java.util.List.of("call-1"), resolution.toolCallIds());
         assertEquals("RUNNING", agentRunService.getById(run.id()).status());
     }

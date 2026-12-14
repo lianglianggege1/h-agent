@@ -1,0 +1,7 @@
+{
+  "build": {
+    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
+    "simulator": { "ios": { "simulator": true } },
+    "production": {}
+  }
+}

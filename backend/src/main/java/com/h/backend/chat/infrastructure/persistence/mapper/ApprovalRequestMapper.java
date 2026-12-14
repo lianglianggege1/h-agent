@@ -15,6 +15,11 @@ public interface ApprovalRequestMapper extends BaseMapper<ApprovalRequestEntity>
             + "reply_id, subagent_execution_id, approval_mode, tool_call_ids_json, tool_names_json, "
             + "display_items_json, status, decision, version, requested_at, decided_at, decided_by, updated_at";
 
+    @Select("SELECT " + COLUMNS + " FROM approval_requests "
+            + "WHERE user_id = #{userId} AND status = 'PENDING' "
+            + "ORDER BY requested_at, approval_id")
+    java.util.List<ApprovalRequestEntity> listPendingOwned(@Param("userId") Long userId);
+
     @Insert("""
             INSERT INTO approval_requests (
                 approval_id, run_id, user_id, root_session_id, session_id, request_key,
