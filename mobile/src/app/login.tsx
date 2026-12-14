@@ -80,7 +80,9 @@ function Puzzle({ data, submit }: { data: Slider; submit: (points: Track[], star
 export default function Login() {
   const { change, error, lastOrigin, rememberOrigin } = useStore();
   const iosDefault = Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_IOS_API_URL : undefined;
-  const [origin, setOrigin] = useState(lastOrigin || iosDefault || process.env.EXPO_PUBLIC_API_URL || '');
+  const [origin, setOrigin] = useState(
+    lastOrigin || iosDefault || process.env.EXPO_PUBLIC_API_URL || '',
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [captcha, setCaptcha] = useState<Slider>();
@@ -113,7 +115,7 @@ export default function Login() {
   }
   return (
     <SafeAreaView style={s.grow}>
-      <KeyboardAvoidingView style={s.grow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.grow} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           scrollEnabled={!captcha}

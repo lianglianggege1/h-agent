@@ -2,6 +2,7 @@ export type Session = {
   sessionId: string;
   title: string;
   promptId?: number | null;
+  approvalMode?: string;
   agentId?: string;
   runtimeType?: string;
   agentDisplayName: string;
@@ -15,6 +16,7 @@ export type Message = {
   messageType?: string;
   payload?: { status?: string } | null;
   resources?: {
+    id?: string;
     type?: string;
     fileName: string;
     downloadUrl?: string;
@@ -40,7 +42,35 @@ export type Task = {
 };
 export type Inbox = { sessions: Session[]; tasks: Task[]; approvals: Approval[] };
 export type Account = { origin: string; email: string; token: string };
-export type Attachment = { uri: string; name: string };
+export type LocalFile = { uri: string; name: string };
+export type Attachment = LocalFile | { resourceId: string; name: string; mimeType?: string };
+export type Canvas = {
+  sourceTaskId?: string;
+  sourceResourceId?: string;
+  revision: number;
+  content: string;
+  title: string | null;
+};
+export type Decision = { blockId: string; action: 'CORRECT' | 'ACCEPT'; text?: string };
+export type DocTask = {
+  resourceId?: string;
+  anchorMessageId?: string;
+  outputResourceId?: string;
+  taskId: string;
+  revision: number;
+  fileName: string;
+  status: string;
+  kind: string;
+  detail: string;
+  resumeStatus: string;
+  released: boolean;
+  continuationCancelled: boolean;
+  downloadUrl?: string;
+  pages?: {
+    number: number;
+    blocks: { id: string; text: string; canAccept: boolean; imageUrl: string }[];
+  }[];
+};
 export type Action =
   | { text: string; files?: Attachment[] }
   | { operation: 'continue'; sourceRunId: string }
@@ -67,6 +97,26 @@ const states: Record<string, string> = {
   EXPIRED: '已过期',
   WAITING_INPUT: '等待输入',
   NEW: '待审核',
+  NONE: '无',
+  PAID: '已支付',
+  UNPAID: '未支付',
+  REFUNDED: '已退款',
+  REFUND_FAILED: '退款失败',
+  TRANSIT: '配送中',
+  DELAYED: '配送停滞',
+  DELIVERED: '已签收',
+  WAITING_RETURN: '等待退货入库',
+  WAITING_DECISION: '等待售后决定',
+  CLOSED_REFUNDED: '退款结案',
+  CLOSED_REJECTED: '商品已退回',
+  REFUND_READY: '待退款',
+  LOST: '丢件结案',
+  WAITING_PAYMENT: '待支付',
+  INVALIDATED: '已失效',
+  RESUMED: '已恢复',
+  OCR_RUNNING: '识别中',
+  VERIFYING: '复核中',
+  GENERATING: '生成中',
   SHIPPED: '已发货',
   READY: '待履约',
   OPEN: '待认领',
@@ -155,8 +205,27 @@ export type Agent = {
   runtimeType: string;
   enabled: boolean;
 };
-export type Prompt = { id: number; name: string; isDefault: boolean };
+export type AgentNode = {
+  nodeId: string;
+  name: string;
+  description?: string;
+  topology: string;
+  inputKeys?: string[];
+  outputKey?: string;
+  condition?: string;
+  children: AgentNode[];
+};
+export type Knowledge = {
+  id: number;
+  fileName: string;
+  status: string;
+  segmentCount?: number;
+  errorMsg?: string;
+};
+export type Trial = { id: string; status: string; output?: string; failure?: string };
+export type Prompt = { content?: string; id: number; name: string; isDefault: boolean };
 export type Child = {
+  parentSessionId?: string;
   sessionId: string;
   displayName: string;
   assignment: string;
@@ -190,6 +259,8 @@ export type Progress = {
   startedAt?: number;
   processEndedAt?: number;
   replacesPrevious?: boolean;
+  continuable?: boolean;
+  elapsedBeforeMs?: number;
 };
 export type Plan = {
   version: number;
@@ -214,13 +285,27 @@ export type Order = {
   title: string;
   stage: string;
   amountCents: number;
-  tickets: { id: string; title: string; status: string }[];
-  decisions: { id: string; detail: string; status: string }[];
+  payment?: string;
+  shipment?: string;
+  aftersales?: string;
+  tickets: {
+    owner?: string;
+    condition?: string;
+    notes?: string[];
+    id: string;
+    title: string;
+    status: string;
+  }[];
+  decisions: { amountCents?: number; id: string; detail: string; status: string }[];
 };
 export type Chart = {
   title: string;
   table?: { columns: string[]; rows: unknown[][] };
-  option?: { series?: { name?: string; data?: unknown[] }[] };
+  source?: string;
+  option?: {
+    xAxis?: { data?: unknown[] };
+    series?: { type?: string; name?: string; data?: unknown[] }[];
+  };
 };
 export type CardContent = Partial<Progress> & {
   anchorMessageId?: string;
@@ -237,11 +322,13 @@ export type CardContent = Partial<Progress> & {
   decisionId?: string;
   chart?: Chart;
   proposal?: Proposal;
-  task?: { title: string; fileName: string; status: string };
+  task?: DocTask;
 };
 export type Activity = { id: string; activityType: string; content: CardContent };
 
 export type Proposal = {
+  executionSessionId?: string;
+  sourceSessionId?: string;
   id: string;
   name?: string;
   instruction?: string;

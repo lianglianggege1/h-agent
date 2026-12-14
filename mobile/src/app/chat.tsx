@@ -5,6 +5,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  Modal,
   ScrollView,
   Text,
   TextInput,
@@ -21,11 +22,14 @@ import {
   Pause,
   Plus,
   RefreshCw,
+  Menu,
   Square,
   X,
 } from 'lucide-react-native';
 import * as Picker from 'expo-image-picker';
 import { getDocumentAsync } from 'expo-document-picker';
+import { ChatMenu } from '../components/ChatMenu';
+import { Documents } from '../components/Documents';
 import { Answer } from '../components/Answer';
 import { Resource } from '../components/Resource';
 import { OrderCard } from '../components/OrderCard';
@@ -33,11 +37,22 @@ import { ActivityCard, ChildLink } from '../components/ActivityCard';
 import { timeline } from '../stream';
 import { useStore } from '../store';
 import { useConversation } from '../useConversation';
-import { problem, status, type Attachment, type Order, type Message } from '../model';
+import { problem, status, type Attachment, type Order, type Session, type Message } from '../model';
 import { s, c, Tap, Logo } from '../components/ui';
 
-function Bubble({ message, name, edit }: { message: Message; name: string; edit?: () => void }) {
+function Bubble({
+  message,
+  name,
+  edit,
+  reuse,
+}: {
+  reuse?: (file: Attachment) => void;
+  message: Message;
+  name: string;
+  edit?: () => void;
+}) {
   const { account } = useStore();
+  const [preview, setPreview] = useState<number>();
   const mine = message.role === 'user';
   return (
     <View style={{ alignSelf: mine ? 'flex-end' : 'stretch', gap: 8, maxWidth: mine ? '90%' : '100%' }}>
@@ -53,17 +68,52 @@ function Bubble({ message, name, edit }: { message: Message; name: string; edit?
         return (
           <View key={i} style={{ gap: 5 }}>
             {safe && r.mimeType?.startsWith('image/') && account?.token ? (
-              <Image
-                key={i}
-                resizeMode="contain"
-                style={{ width: 220, height: 180, borderRadius: 14 }}
-                source={{
-                  uri: account.origin + r.viewUrl,
-                  headers: { Authorization: 'Bearer ' + account.token },
-                }}
-              />
+              <Tap label={'预览' + r.fileName} onPress={() => setPreview(i)}>
+                <Image
+                  key={i}
+                  resizeMode="contain"
+                  style={{ width: 220, height: 180, borderRadius: 14 }}
+                  source={{
+                    uri: account.origin + r.viewUrl,
+                    headers: { Authorization: 'Bearer ' + account.token },
+                  }}
+                />
+                {preview === i && (
+                  <Modal animationType="fade" onRequestClose={() => setPreview(undefined)}>
+                    <SafeAreaView style={[s.grow, { backgroundColor: 'black' }]}>
+                      <View style={[s.between, { padding: 18 }]}>
+                        <Text numberOfLines={1} style={[s.grow, s.label, { color: 'white' }]}>
+                          {r.fileName}
+                        </Text>
+                        <Tap label="关闭预览" style={s.circle} onPress={() => setPreview(undefined)}>
+                          <X color={c.ink} size={20} />
+                        </Tap>
+                      </View>
+                      <ScrollView
+                        contentContainerStyle={{ flexGrow: 1 }}
+                        maximumZoomScale={4}
+                        minimumZoomScale={1}
+                      >
+                        <Image
+                          resizeMode="contain"
+                          style={s.grow}
+                          source={{
+                            uri: account.origin + r.viewUrl,
+                            headers: { Authorization: 'Bearer ' + account.token },
+                          }}
+                        />
+                      </ScrollView>
+                    </SafeAreaView>
+                  </Modal>
+                )}
+              </Tap>
             ) : null}
             <Resource name={r.fileName} path={r.downloadUrl || r.viewUrl} />
+            {reuse && r.id && (
+              <Tap onPress={() => reuse({ resourceId: r.id!, name: r.fileName, mimeType: r.mimeType })}>
+                <Text style={s.link}>引用到输入框</Text>
+              </Tap>
+            )}
           </View>
         );
       })}
@@ -111,10 +161,26 @@ export default function Chat() {
     promptId?: string;
     name?: string;
     summary?: string;
+    root?: string;
+    retry?: string;
   }>();
   const { id, title, mode } = params;
   const { demo, client, sessions } = useStore();
-  const history = sessions.find((row) => row.sessionId === id);
+  const [metadata, setMetadata] = useState<Session>();
+  const history = sessions.find((row) => row.sessionId === id) ?? metadata;
+  useEffect(() => {
+    if (!id || demo || mode === 'child' || !client || history) return;
+    let active = true;
+    void client
+      .session(id)
+      .then((row) => {
+        if (active) setMetadata(row);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [client, id, demo, mode, history]);
   const agentId =
     params.agentId || history?.agentId || (mode === 'team' ? 'harness-agent' : 'standard-chat');
   const harness =
@@ -128,10 +194,18 @@ export default function Chat() {
     harness,
     params.promptId ? Number(params.promptId) : undefined,
     harness ? permission : undefined,
+    params.root,
   );
+  const current = sessions.find((row) => row.sessionId === chat.id) ?? history;
+  const dismissDocs = useRef<(() => void) | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [docs, setDocs] = useState(false);
+  const [quote, setQuote] = useState('');
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [editing, setEditing] = useState('');
+  const [orderRefs, setOrderRefs] = useState<string[]>([]);
+  const [searchOrder, setSearchOrder] = useState('');
   const [orders, setOrders] = useState<{ orders: Order[]; generation: string }>();
   const { messages, cards } = chat.conversation;
   const lastMessage = messages.at(-1);
@@ -150,7 +224,9 @@ export default function Chat() {
   }
   function reference(text: string) {
     setOrders(undefined);
-    setDraft((prev) => (prev ? prev + '\n\n' + text : text));
+    if (editing) return;
+    if (orderRefs.length >= 20) return Alert.alert('最多引用 20 个订单或工单');
+    setOrderRefs((prev) => (prev.includes(text) ? prev : [...prev, text]));
     input.current?.focus();
   }
   async function pickOrder() {
@@ -161,7 +237,10 @@ export default function Chat() {
     }
     try {
       const threadId = chat.id || (await chat.prepare());
-      if (threadId) setOrders(await client.orders(threadId));
+      if (threadId) {
+        setSearchOrder('');
+        setOrders(await client.orders(threadId));
+      }
     } catch (e) {
       Alert.alert('加载订单失败', problem(e));
     }
@@ -204,7 +283,10 @@ export default function Chat() {
     }
   }, [mode]);
   function send() {
-    const text = draft.trim() || (files.length ? '请帮我分析附件' : '');
+    const text =
+      (draft.trim() || (files.length ? '请帮我分析附件' : '')) +
+      (quote ? '\n\n画布选区：\n' + quote : '') +
+      orderRefs.map((v) => '\n\n' + v).join('');
     if (!text || chat.busy) return;
     if (text.length > 4000) {
       Alert.alert('消息和引用合计不能超过 4000 字');
@@ -214,6 +296,9 @@ export default function Chat() {
     setTools(false);
     setDraft('');
     setFiles([]);
+    setQuote('');
+    setOrderRefs([]);
+    setOrders(undefined);
     setEditing('');
     void chat
       .execute(editing ? { operation: 'edit', messageId: editing, text } : { text, files })
@@ -222,6 +307,8 @@ export default function Chat() {
           setDraft((current) => current || draft);
           setFiles((current) => (current.length ? current : files));
           setEditing(editing);
+          setQuote((current) => current || quote);
+          setOrderRefs((current) => Array.from(new Set([...orderRefs, ...current])));
         }
       });
   }
@@ -235,7 +322,7 @@ export default function Chat() {
   }
   return (
     <SafeAreaView style={[s.grow, { backgroundColor: 'white' }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.grow}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={s.grow}>
         <View
           style={[
             s.between,
@@ -251,20 +338,83 @@ export default function Chat() {
           </Tap>
           <View style={[s.grow, { alignItems: 'center' }]}>
             <Text numberOfLines={1} style={s.label}>
-              {title || name}
+              {current?.title || title || name}
             </Text>
-            {title && <Text style={s.note}>{name}</Text>}
+            {(title || current?.title) && (
+              <Text numberOfLines={1} style={s.note}>
+                {name}
+                {current?.approvalMode
+                  ? ' · ' +
+                    (modes.find(([key]) => key === current.approvalMode)?.[1] ?? current.approvalMode)
+                  : ''}
+              </Text>
+            )}
             {demo && <Text style={s.note}>本地体验</Text>}
           </View>
-          <Tap
-            label="同步会话"
-            style={s.circle}
-            disabled={!chat.id || chat.busy}
-            onPress={() => void chat.execute()}
-          >
-            <RefreshCw color={c.muted} size={19} />
-          </Tap>
+          {mode !== 'child' ? (
+            <Tap label="会话菜单" style={s.circle} onPress={() => setMenu(true)}>
+              <Menu size={20} color={c.ink} />
+            </Tap>
+          ) : (
+            <Tap
+              label="同步会话"
+              style={s.circle}
+              disabled={!chat.id || chat.busy}
+              onPress={() => void chat.execute()}
+            >
+              <RefreshCw color={c.muted} size={19} />
+            </Tap>
+          )}
         </View>
+        {(menu || docs) && (
+          <Modal
+            animationType="slide"
+            onRequestClose={() => (docs ? dismissDocs.current?.() : setMenu(false))}
+          >
+            {menu && (
+              <ChatMenu
+                sync={chat.id && !chat.busy ? chat.syncIfIdle : undefined}
+                dirty={!!(draft || editing || quote || orderRefs.length || files.length)}
+                id={chat.id}
+                agentId={agentId}
+                promptId={current?.promptId ?? Number(params.promptId)}
+                close={() => setMenu(false)}
+                onDocuments={
+                  chat.documentTools && !editing
+                    ? async () => {
+                        if (chat.id || (await chat.prepare())) setDocs(true);
+                        setMenu(false);
+                      }
+                    : undefined
+                }
+              />
+            )}
+            {docs && chat.id && (
+              <Documents
+                dismissRef={dismissDocs}
+                id={chat.id}
+                close={(value) => {
+                  setDocs(false);
+                  if (value) setQuote(value);
+                  chat.syncIfIdle();
+                }}
+              />
+            )}
+          </Modal>
+        )}
+        {Array.from(children.values()).some(
+          (item) => !item.parentSessionId || item.parentSessionId === chat.id,
+        ) && (
+          <View>
+            <ScrollView horizontal contentContainerStyle={{ gap: 8, padding: 8 }}>
+              {Array.from(children.values())
+                .filter((item) => !item.parentSessionId || item.parentSessionId === chat.id)
+                .map((item) => (
+                  <ChildLink key={item.sessionId} compact root={params.root || chat.id} item={item} />
+                ))}
+            </ScrollView>
+          </View>
+        )}
         <ScrollView
           ref={scroller}
           keyboardShouldPersistTaps="handled"
@@ -353,14 +503,14 @@ export default function Chat() {
               </Text>
             </Tap>
           )}
-          {Array.from(children.values()).map((item) => (
-            <ChildLink key={item.sessionId} item={item} />
-          ))}
           {timeline(chat.conversation).map((item) =>
             'activityType' in item ? (
               <ActivityCard
                 key={'card-' + item.id}
                 card={item}
+                root={params.root || chat.id}
+                sync={chat.syncIfIdle}
+                documents={chat.documentTools && !editing && chat.id ? () => setDocs(true) : undefined}
                 live={chat.busy}
                 latest={latest === item.content.plan?.version}
                 reference={reference}
@@ -371,8 +521,29 @@ export default function Chat() {
                 key={item.id}
                 message={item}
                 name={name}
+                reuse={
+                  !demo && !editing && files.length < 20
+                    ? (file) => {
+                        setFiles((prev) =>
+                          'resourceId' in file &&
+                          prev.some((f) => 'resourceId' in f && f.resourceId === file.resourceId)
+                            ? prev
+                            : [...prev, file],
+                        );
+                        input.current?.focus();
+                      }
+                    : undefined
+                }
                 edit={
-                  !demo && !chat.busy && !approval && item.id === lastUser && !draft && !files.length
+                  !demo &&
+                  !chat.busy &&
+                  !approval &&
+                  item.id === lastUser &&
+                  /^\d+$/.test(item.id) &&
+                  !orderRefs.length &&
+                  !quote &&
+                  !draft &&
+                  !files.length
                     ? () => {
                         setEditing(item.id);
                         setDraft(item.content);
@@ -391,16 +562,34 @@ export default function Chat() {
           {orders && (
             <View style={s.block}>
               <Text style={s.h2}>{orders.orders.length ? '选择订单或工单' : '没有可选的订单'}</Text>
-              {orders.orders.map((order) => (
-                <OrderCard
-                  key={order.id}
-                  order={order}
-                  generation={orders.generation}
-                  thread={chat.id}
-                  disabled={chat.busy}
-                  reference={reference}
-                />
-              ))}
+              <TextInput
+                value={searchOrder}
+                onChangeText={setSearchOrder}
+                placeholder="搜索订单、工单编号或名称"
+                style={s.field}
+              />
+              {orders.orders
+                .filter((order) =>
+                  [order.title, order.id, ...(order.tickets ?? []).flatMap((t) => [t.id, t.title])]
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(searchOrder.trim().toLowerCase()),
+                )
+                .map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    generation={orders.generation}
+                    thread={chat.id}
+                    sync={() => {
+                      setOrders(undefined);
+                      chat.syncIfIdle();
+                    }}
+                    sendCard
+                    disabled={chat.busy}
+                    reference={reference}
+                  />
+                ))}
             </View>
           )}
           {chat.busy && !writing && (
@@ -453,6 +642,47 @@ export default function Chat() {
               }}
             >
               <Text style={s.link}>正在编辑上条消息 · 取消</Text>
+            </Tap>
+          )}
+          {!!orderRefs.length && (
+            <ScrollView
+              horizontal
+              style={{ maxHeight: 44 }}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {orderRefs.map((text) => (
+                <Tap
+                  key={text}
+                  label={'移除' + text}
+                  onPress={() => setOrderRefs(orderRefs.filter((v) => v !== text))}
+                  style={[s.row, { gap: 8, backgroundColor: c.pale, borderRadius: 12, padding: 10 }]}
+                >
+                  <Text style={s.note}>{text}</Text>
+                  <X size={14} color={c.muted} />
+                </Tap>
+              ))}
+            </ScrollView>
+          )}
+          {!!quote && (
+            <View style={s.between}>
+              <Text numberOfLines={1} style={[s.note, s.grow]}>
+                画布引用 · {quote}
+              </Text>
+              <Tap onPress={() => setQuote('')}>
+                <Text style={s.link}>移除</Text>
+              </Tap>
+            </View>
+          )}
+          {!!params.retry && !chat.busy && !approval && !editing && (
+            <Tap
+              onPress={() => {
+                setDraft('请重试此分支原委托：\n' + params.retry);
+                input.current?.focus();
+              }}
+              disabled={!!draft}
+            >
+              <Text style={s.link}>重试分支</Text>
             </Tap>
           )}
           {chat.paused && !chat.busy && !approval && !editing && (
@@ -540,7 +770,11 @@ export default function Chat() {
             ) : (
               <Tap
                 label="发送"
-                disabled={chat.busy || !!approval || (!draft.trim() && !files.length)}
+                disabled={
+                  chat.busy ||
+                  !!approval ||
+                  (!draft.trim() && !files.length && !quote && !orderRefs.length)
+                }
                 onPress={send}
                 style={[s.circle, { backgroundColor: c.purple }]}
               >

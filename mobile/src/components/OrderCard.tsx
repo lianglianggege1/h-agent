@@ -5,6 +5,7 @@ import { problem, status, type Order } from '../model';
 import { c, s, Tap } from './ui';
 
 const actions: Record<string, string> = {
+  CLAIM: '认领工单',
   PROCESS: '处理订单',
   AUDIT: '审核订单',
   FULFILL: '推进履约',
@@ -24,12 +25,20 @@ export function OrderCard({
   generation,
   reference,
   disabled,
+  ticketId,
+  decisionId,
+  sync,
+  sendCard,
 }: {
   order: Order;
   thread?: string;
   generation?: string;
   reference: (text: string) => void;
   disabled?: boolean;
+  ticketId?: string;
+  decisionId?: string;
+  sync?: () => void;
+  sendCard?: boolean;
 }) {
   const { client } = useStore();
   const [latest, setLatest] = useState<Order>();
@@ -47,6 +56,11 @@ export function OrderCard({
     if (!thread || !client || !generation || busy || disabled) return;
     setBusy(true);
     try {
+      if (action === 'SEND') {
+        await client.referenceOrder(thread, order.id);
+        if (mounted.current) sync?.();
+        return;
+      }
       const read = async () => {
         const payload = await client.orders(thread);
         const item = payload.orders.find((o) => o.id === order.id);
@@ -63,6 +77,7 @@ export function OrderCard({
           throw Error(job.errorMessage || '操作未完成');
         if (job.status === 'COMPLETED') {
           await read();
+          if (mounted.current) sync?.();
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -99,35 +114,67 @@ export function OrderCard({
       <Text style={s.note}>
         {order.id} · {busy ? '正在处理…' : status(order.stage)}
       </Text>
+      <Text style={s.note}>
+        {[order.payment, order.shipment, order.aftersales]
+          .filter((v): v is string => !!v && v !== 'NONE')
+          .map(status)
+          .join(' · ')}
+      </Text>
+      {sendCard && (
+        <Tap disabled={locked} onPress={() => void run('SEND', '')}>
+          <Text style={s.link}>发送订单卡片</Text>
+        </Tap>
+      )}
       <Tap onPress={() => reference('关联订单：' + order.id)}>
         <Text style={s.link}>引用订单</Text>
       </Tap>
-      {order.tickets?.map((t) => (
-        <Tap key={t.id} onPress={() => reference('关联订单：' + order.id + '；关联工单：' + t.id)}>
-          <Text style={s.link}>
-            引用工单 · {t.title} · {status(t.status)}
-          </Text>
-        </Tap>
-      ))}
-      {order.decisions?.map((t) => (
-        <View key={t.id} style={{ gap: 6 }}>
-          <Text style={s.note}>
-            {t.detail} · {status(t.status)}
-          </Text>
-          {t.status === 'PENDING' && (
-            <View style={s.row}>
-              {['REJECT', 'CONFIRM'].map((action) => (
-                <Tap key={action} disabled={locked} onPress={() => ask(action, t.id)}>
-                  <Text style={s.link}>{actions[action]}</Text>
-                </Tap>
-              ))}
-            </View>
-          )}
-        </View>
-      ))}
+      {order.tickets
+        ?.filter((t) => !decisionId && (!ticketId || ticketId === t.id))
+        .map((t) => (
+          <View key={t.id} style={{ gap: 6 }}>
+            <Tap key={t.id} onPress={() => reference('关联订单：' + order.id + '；关联工单：' + t.id)}>
+              <Text style={s.link}>
+                引用工单 · {t.title} · {status(t.status)}
+              </Text>
+            </Tap>
+            <Text style={s.note}>
+              {[t.id, t.owner, t.condition, ...(t.notes ?? [])].filter(Boolean).join(' · ')}
+            </Text>
+            {t.status !== 'RESOLVED' && t.owner === '未分配' && (
+              <Tap disabled={locked} onPress={() => ask('CLAIM', t.id)}>
+                <Text style={s.link}>认领工单</Text>
+              </Tap>
+            )}
+          </View>
+        ))}
+      {order.decisions
+        ?.filter((t) => !ticketId && (!decisionId || decisionId === t.id))
+        .map((t) => (
+          <View key={t.id} style={{ gap: 6 }}>
+            <Text style={s.note}>
+              {t.detail}
+              {t.amountCents ? ' · ¥' + (t.amountCents / 100).toFixed(2) : ''} · {status(t.status)}
+            </Text>
+            {t.status === 'PENDING' && (
+              <View style={s.row}>
+                {['REJECT', 'CONFIRM'].map((action) => (
+                  <Tap key={action} disabled={locked} onPress={() => ask(action, t.id)}>
+                    <Text style={s.link}>{actions[action]}</Text>
+                  </Tap>
+                ))}
+              </View>
+            )}
+          </View>
+        ))}
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         {order.actions
-          ?.filter((action) => actions[action] && !['REJECT', 'CONFIRM'].includes(action))
+          ?.filter(
+            (action) =>
+              actions[action] &&
+              !decisionId &&
+              (!ticketId || ['RECHECK', 'RETRY_REFUND'].includes(action)) &&
+              !['REJECT', 'CONFIRM', 'CLAIM'].includes(action),
+          )
           .map((action) => (
             <Tap
               key={action}

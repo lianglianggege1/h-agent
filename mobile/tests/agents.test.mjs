@@ -247,3 +247,72 @@ test('只有最终快照的回答也按增量显示，历史和已经流式返�
   assert.equal(events.filter((e) => e.type === 'TEXT_MESSAGE_CONTENT').length, 1);
   assert.deepEqual(events.reduce(receive, initial).messages, [user, answer]);
 });
+
+test('首次订阅时本轮已结束，也先显示提问再逐帧输出，历史同文问题不回放', async () => {
+  const { liveReply } = await import('../src/stream.ts');
+  const reply = { id: 'new-reply', role: 'assistant', content: '你好，世界' };
+  const snapshot = { type: 'MESSAGES_SNAPSHOT', messages: [user, reply] };
+  const history = [];
+  liveReply(user.content, (event) => history.push(event), new Set([user.id, reply.id]))(snapshot);
+  assert.deepEqual(history, [snapshot]);
+  let state = { messages: [], cards: {} };
+  const seen = [];
+  const player = playback(new AbortController().signal, (batch) => {
+    state = batch.reduce(receive, state);
+    seen.push(state.messages.at(-1)?.content);
+  });
+  liveReply(user.content, player.push, new Set())(snapshot);
+  await player.finish();
+  assert.ok(seen.includes('你'));
+  assert.deepEqual(state.messages, [user, reply]);
+});
+test('文档任务锚定对应提问，过滤过期任务和已交付文件，保留其他卡片', async () => {
+  const { mergeDocuments } = await import('../src/stream.ts');
+  const state = {
+    messages: [user, { id: 'a', role: 'assistant', content: '完成', resources: [{ id: 'doc' }] }],
+    cards: { other: { id: 'other', activityType: 'h-agent.chart', content: {} } },
+  };
+  const tasks = ['WAITING_CONFIRMATION', 'SUPERSEDED', 'COMPLETED'].map((status, i) => ({
+    taskId: String(i),
+    anchorMessageId: user.id,
+    status,
+    kind: i === 2 ? 'GENERATE' : 'PARSE',
+    outputResourceId: 'doc',
+  }));
+  const merged = mergeDocuments(state, tasks);
+  assert.deepEqual(Object.keys(merged.cards), ['other', 'document-0']);
+  assert.equal(timeline(merged)[1].id, 'document-0');
+  assert.deepEqual(mergeDocuments(merged, []), state);
+});
+test('审批恢复、暂停续写合入同轮过程，编辑重答清除旧过程', () => {
+  const part = (id, status, startedAt, text) => ({
+    id,
+    activityType: 'h-agent.progress',
+    content: {
+      anchorMessageId: 'u',
+      status,
+      startedAt,
+      processEndedAt: startedAt + 25,
+      entries: [{ ...entry, chunks: [text] }],
+    },
+  });
+  const cards = {
+    c: part('c', 'COMPLETED', 300, '完成'),
+    a: part('a', 'WAITING_APPROVAL', 100, '准备'),
+    b: part('b', 'PAUSED', 200, '查询'),
+  };
+  const state = { messages: [user], cards };
+  const items = timeline(state);
+  assert.equal(items.length, 2);
+  assert.equal(items[1].content.elapsedBeforeMs, 50);
+  assert.deepEqual(
+    items[1].content.entries.flatMap((e) => e.chunks),
+    ['准备', '查询', '完成'],
+  );
+  const edit = part('edit', 'RUNNING', 400, '重新整理');
+  edit.content.replacesPrevious = true;
+  assert.deepEqual(
+    timeline({ ...state, cards: { ...cards, edit } }).map((x) => x.id),
+    ['u', 'edit'],
+  );
+});

@@ -1,7 +1,7 @@
 import { fetch } from 'expo/fetch';
 import { randomUUID } from 'expo-crypto';
 import { File } from 'expo-file-system';
-import type { TeamSession, Attachment } from './model';
+import type { TeamSession, LocalFile } from './model';
 import { matrixOrigin, type Sync } from './team';
 
 export function matrix(session: TeamSession, api: string) {
@@ -71,7 +71,7 @@ export function matrix(session: TeamSession, api: string) {
       });
       return room_id;
     },
-    async upload(attachment: Attachment) {
+    async upload(attachment: LocalFile) {
       const file = new File(attachment.uri);
       const mime = file.type || 'application/octet-stream';
       const { content_uri } = await call<{ content_uri: string }>(

@@ -183,7 +183,7 @@ export default function Team() {
     sync.direct[peer]?.find((id) => sync.rooms[id] && sync.rooms[id].members.length === 1);
   return (
     <SafeAreaView style={[s.grow, { backgroundColor: 'white' }]}>
-      <KeyboardAvoidingView style={s.grow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.grow} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[s.row, { paddingHorizontal: 12 }]}>
           <Tap
             style={s.circle}

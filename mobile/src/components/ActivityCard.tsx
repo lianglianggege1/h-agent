@@ -12,6 +12,8 @@ import {
   type CardContent,
   type Chart,
 } from '../model';
+import { ChartPlot } from './ChartPlot';
+import { ProposalControls } from './ProposalControls';
 import { OrderCard } from './OrderCard';
 import { Resource } from './Resource';
 import { c, s, Tap } from './ui';
@@ -28,7 +30,8 @@ export function ProcessCard({ data, live = false }: { data: CardContent; live?: 
     return () => clearInterval(timer);
   }, [working]);
   const elapsed =
-    startedAt && (working || processEndedAt) ? Math.max(0, (processEndedAt ?? now) - startedAt) : 0;
+    (data.elapsedBeforeMs ?? 0) +
+    (startedAt && (working || processEndedAt) ? Math.max(0, (processEndedAt ?? now) - startedAt) : 0);
   const outcome: Record<string, string> = {
     FAILED: '执行出错',
     CANCELLED: '已停止',
@@ -107,25 +110,33 @@ export function ProcessCard({ data, live = false }: { data: CardContent; live?: 
   );
 }
 
-export function ChildLink({ item }: { item: Child }) {
+export function ChildLink({ item, root, compact }: { item: Child; root?: string; compact?: boolean }) {
   return (
     <Tap
-      style={[s.row, s.card, { padding: 14, gap: 10 }]}
+      style={[s.row, s.card, { padding: compact ? 9 : 14, gap: 10 }]}
       onPress={() =>
         router.push({
           pathname: '/chat',
-          params: { id: item.sessionId, name: item.displayName, mode: 'child' },
+          params: {
+            id: item.sessionId,
+            name: item.displayName,
+            mode: 'child',
+            root,
+            retry: item.status === 'FAILED' ? item.assignment : undefined,
+          },
         })
       }
     >
       <Network color={c.mint} size={17} />
-      <View style={s.grow}>
+      <View style={compact ? undefined : s.grow}>
         <Text style={s.link}>
           {item.displayName} · {item.status === 'AVAILABLE' ? '可对话' : status(item.status)}
         </Text>
-        <Text style={s.note} numberOfLines={2}>
-          {item.assignment}
-        </Text>
+        {!compact && (
+          <Text style={s.note} numberOfLines={2}>
+            {item.assignment}
+          </Text>
+        )}
       </View>
       <ChevronRight size={17} color={c.muted} />
     </Tap>
@@ -138,6 +149,8 @@ export function ChartCard({ chart }: { chart: Chart }) {
   return (
     <View style={[s.card, { padding: 14, gap: 8 }]}>
       <Text style={s.label}>{chart.title}</Text>
+      <ChartPlot chart={chart} />
+      {!!chart.source && <Text style={s.note}>{chart.source}</Text>}
       {table ? (
         <ScrollView horizontal>
           <View>
@@ -170,12 +183,18 @@ export function ChartCard({ chart }: { chart: Chart }) {
 
 export function ActivityCard({
   card,
+  root,
+  sync,
+  documents,
   live,
   latest,
   submit,
   reference,
 }: {
   card: Activity;
+  root?: string;
+  sync: () => void;
+  documents?: () => void;
   live: boolean;
   latest: boolean;
   submit?: (text: string) => void;
@@ -226,10 +245,14 @@ export function ActivityCard({
         )}
       </View>
     );
-  if (order && !data.ticketId && !data.decisionId)
+  if (data.subagent) return <ChildLink item={data.subagent} root={root} />;
+  if (order)
     return (
       <OrderCard
         order={order}
+        ticketId={data.ticketId}
+        decisionId={data.decisionId}
+        sync={sync}
         reference={reference}
         thread={data.threadId}
         generation={data.generation}
@@ -241,9 +264,16 @@ export function ActivityCard({
   if (task)
     return (
       <View style={[s.card, { padding: 14, gap: 6 }]}>
-        <Text style={s.label}>{task.title || task.fileName}</Text>
+        <Text style={s.label}>{task.fileName}</Text>
 
-        <Text style={s.note}>{status(task.status || '')}</Text>
+        <Text style={s.note}>
+          {status(task.status || '')} · {task.detail}
+        </Text>
+        {documents && (
+          <Tap onPress={documents}>
+            <Text style={s.link}>查看文档任务与画布</Text>
+          </Tap>
+        )}
       </View>
     );
   return null;
@@ -253,7 +283,13 @@ export function ProposalCard({ proposal }: { proposal: Proposal }) {
   const { client, refresh } = useStore();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Proposal>();
-  const p = result ?? proposal;
+  const [editing, setEditing] = useState(false);
+  const p =
+    result &&
+    proposal.status === 'PENDING' &&
+    (!proposal.updatedAt || !result.updatedAt || result.updatedAt >= proposal.updatedAt)
+      ? result
+      : proposal;
   const labels: Record<string, string> = {
     CREATE: '创建',
     UPDATE: '修改',
@@ -285,6 +321,16 @@ export function ProposalCard({ proposal }: { proposal: Proposal }) {
         {p.cronExpression} {p.zoneId}
       </Text>
       {p.status === 'PENDING' && (
+        <ProposalControls
+          proposal={p}
+          save={setResult}
+          busy={busy}
+          setBusy={setBusy}
+          editing={editing}
+          setEditing={setEditing}
+        />
+      )}
+      {p.status === 'PENDING' && !editing && (
         <View style={s.between}>
           <Tap
             disabled={busy}

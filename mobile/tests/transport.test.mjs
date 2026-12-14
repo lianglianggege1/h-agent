@@ -106,3 +106,55 @@ test('Matrix 的同步与发送使用独立认证，私聊目标只取所选房�
     ['PUT', '/_matrix/client/v3/rooms/!private%3Alocal/send/m.room.message/test-id', null],
   ]);
 });
+
+test('引用历史图片、音视频和文档时只转发资源 ID 与对应角色', async () => {
+  const files = ['image/png', 'audio/mp4', 'video/mp4', 'application/pdf'].map((mimeType, i) => ({
+    resourceId: String(i),
+    mimeType,
+    name: '附件',
+  }));
+  globalThis.testFetch = async (url, init) => {
+    assert.equal(url, 'https://backend.test/api/chat/agui');
+    assert.deepEqual(
+      JSON.parse(init.body).forwardedProps.resources,
+      files.map(({ resourceId }, i) => ({
+        resourceId,
+        source: 'HISTORY',
+        role: i === 3 ? 'ATTACHMENT' : 'REFERENCE',
+      })),
+    );
+    return new Response('data: {"type":"RUN_FINISHED"}\n\n', {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  };
+  await client.run('t', randomUUID(), { text: '对比', files }, new AbortController().signal, () => {});
+});
+test('工作台会话、画布、文档审校、订单和提案沿用版本号与路径编码', async () => {
+  const calls = [];
+  globalThis.testFetch = async (url, init) => {
+    calls.push([
+      init.method,
+      url.slice('https://backend.test/api'.length),
+      init.body && JSON.parse(init.body),
+    ]);
+    return Response.json({ code: 0, data: null });
+  };
+  const root = '/chat/documents/sessions/a%2Fb';
+  await client.activate('a/b', 'previous');
+  await client.saveCanvas('a/b', 3, '原稿');
+  await client.exportCanvas('a/b', 4);
+  const blocks = [{ blockId: '7', action: 'CORRECT', text: '更正' }];
+  await client.decideBlocks('a/b', { taskId: 'x/y', revision: 2 }, blocks);
+  await client.referenceOrder('a/b', 'o/1');
+  await client.tryProposal('x/y', 'v1');
+  await client.deleteSession('a/b');
+  assert.deepEqual(calls, [
+    ['POST', '/chat/sessions/activate', { targetSessionId: 'a/b', currentSessionId: 'previous' }],
+    ['PUT', root + '/canvas', { revision: 3, content: '原稿' }],
+    ['POST', root + '/canvas/exports', { revision: 4, format: 'docx' }],
+    ['POST', root + '/tasks/x%2Fy/decisions', { revision: 2, blocks }],
+    ['POST', '/orders/threads/a%2Fb/reference/o%2F1', {}],
+    ['POST', '/automations/proposals/x%2Fy/trials', { revision: 'v1' }],
+    ['DELETE', '/chat/sessions/a%2Fb', undefined],
+  ]);
+});

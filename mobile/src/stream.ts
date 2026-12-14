@@ -1,4 +1,4 @@
-import type { Message, Activity, CardContent, Entry, Thread } from './model.ts';
+import type { DocTask, Message, Activity, CardContent, Entry, Thread } from './model.ts';
 
 export type AgentEvent = {
   type: string;
@@ -103,6 +103,100 @@ export function receive(state: Conversation, event: AgentEvent): Conversation {
   return { ...state, cards: { ...state.cards, [id]: { id, activityType, content } } };
 }
 
+// Document jobs run independently of AG-UI. Do not render an extra card once its file arrives.
+export function mergeDocuments(state: Conversation, tasks: DocTask[]): Conversation {
+  const delivered = new Set(state.messages.flatMap((m) => m.resources?.map((r) => r.id) ?? []));
+  const cards = Object.fromEntries(
+    Object.entries(state.cards).filter(([, card]) => card.activityType !== 'h-agent.document'),
+  );
+  for (const task of tasks) {
+    if (
+      !task.anchorMessageId ||
+      task.status === 'SUPERSEDED' ||
+      (task.kind === 'GENERATE' &&
+        task.status === 'COMPLETED' &&
+        task.outputResourceId &&
+        delivered.has(task.outputResourceId))
+    )
+      continue;
+    const id = 'document-' + task.taskId;
+    cards[id] = {
+      id,
+      activityType: 'h-agent.document',
+      content: { task, anchorMessageId: task.anchorMessageId, anchorPlacement: 'AFTER' },
+    };
+  }
+  return { ...state, cards };
+}
+
+// Several AG-UI runs may belong to one answer. A pause or approval continues it,
+// while an edit (same user message ID) starts a fresh process.
+function turnActivities(cards: Activity[], turns: Map<string, string>) {
+  const groups = new Map<string, Activity[]>();
+  const owner = (card: Activity) => {
+    const key = card.content.turnAnchorMessageId ?? card.content.anchorMessageId;
+    return key ? turns.get(key) || key : card.id;
+  };
+  for (const card of cards) {
+    if (card.activityType !== 'h-agent.progress') continue;
+    const key = owner(card);
+    const group = groups.get(key) ?? [];
+    group.push(card);
+    groups.set(key, group);
+  }
+  const hidden = new Set<string>();
+  const merged = new Map<string, Activity>();
+  for (const group of groups.values()) {
+    if (group.length === 1) continue;
+    group.sort((a, b) => (a.content.startedAt ?? 0) - (b.content.startedAt ?? 0));
+    let start = 0;
+    for (let i = 1; i < group.length; i++) {
+      const prev = group[i - 1].content;
+      const resume =
+        ['PAUSED', 'RESUMED', 'WAITING_APPROVAL'].includes(prev.status ?? '') ||
+        (prev.status === 'FAILED' && prev.continuable);
+      if (!resume || group[i].content.replacesPrevious) start = i;
+    }
+    const chain = group.slice(start);
+    const first = chain[0],
+      last = chain[chain.length - 1];
+    for (const item of group) if (item !== first) hidden.add(item.id);
+    const entries: Entry[] = [];
+    const steps = new Map<string, NonNullable<CardContent['steps']>[number]>();
+    let elapsedBeforeMs = 0;
+    for (const item of chain) {
+      const data = item.content;
+      for (const step of data.steps ?? []) steps.set(step.id, step);
+      if (data.entries?.length)
+        entries.push(...data.entries.map((e) => ({ ...e, id: item.id + '/' + e.id })));
+      else {
+        if (data.reasoning)
+          entries.push({ type: 'reasoning', id: item.id + '/reasoning', chunks: [data.reasoning] });
+        for (const step of data.steps ?? [])
+          entries.push({ type: 'step', id: item.id + '/' + step.id, stepId: step.id });
+      }
+      elapsedBeforeMs += data.elapsedBeforeMs ?? 0;
+      if (item !== last && data.processEndedAt && data.startedAt)
+        elapsedBeforeMs += Math.max(0, data.processEndedAt - data.startedAt);
+    }
+    merged.set(first.id, {
+      ...first,
+      content: {
+        ...last.content,
+        anchorMessageId: first.content.anchorMessageId,
+        anchorPlacement: first.content.anchorPlacement,
+        entries,
+        steps: [...steps.values()],
+        elapsedBeforeMs,
+        reasoning: '',
+        replacesPrevious: start > 0 || first.content.replacesPrevious,
+        answerStarted: chain.some((item) => item.content.answerStarted),
+      },
+    });
+  }
+  return cards.filter((c) => !hidden.has(c.id)).map((c) => merged.get(c.id) ?? c);
+}
+
 export function timeline({ messages, cards }: Conversation) {
   const items: (Message | Activity)[] = [];
   const grouped = new Map<string, Activity[]>();
@@ -114,7 +208,8 @@ export function timeline({ messages, cards }: Conversation) {
     if (m.role === 'user') turn = m.id;
     turns.set(m.id, turn);
   }
-  for (const card of Object.values(cards)) {
+  const visible = turnActivities(Object.values(cards), turns);
+  for (const card of visible) {
     const {
       anchorMessageId: anchor,
       anchorPlacement,
@@ -126,16 +221,24 @@ export function timeline({ messages, cards }: Conversation) {
     if (
       card.activityType === 'h-agent.progress' &&
       anchor &&
-      (reasoning || entries?.some((e) => e.type === 'reasoning'))
+      (replacesPrevious || reasoning || entries?.some((e) => e.type === 'reasoning'))
     )
       withReasoning.add(turns.get(anchor) ?? anchor);
     const key = anchor && ids.has(anchor) ? (anchorPlacement ?? 'AFTER') + anchor : 'tail';
-    let list = grouped.get(key) ?? [];
-    if (replacesPrevious && anchor)
-      list = list.filter(
-        (item) => item.activityType !== 'h-agent.progress' || item.content.anchorMessageId !== anchor,
-      );
-    grouped.set(key, [...list, card]);
+    grouped.set(key, [...(grouped.get(key) ?? []), card]);
+  }
+  for (const [key, list] of grouped) {
+    grouped.set(
+      key,
+      list.filter((card) => {
+        const anchor = card.content.turnAnchorMessageId ?? card.content.anchorMessageId;
+        return (
+          card.activityType !== 'h-agent.reasoning' ||
+          !anchor ||
+          !withReasoning.has(turns.get(anchor) ?? anchor)
+        );
+      }),
+    );
   }
   for (const m of messages) {
     items.push(...(grouped.get('BEFORE' + m.id) ?? []));
@@ -256,7 +359,11 @@ export function playback(signal: AbortSignal, apply: (batch: AgentEvent[]) => vo
 
 // A synchronous assistant can commit its entire answer in a snapshot. Only pace the
 // answer following the newly submitted user message, never history or a reconnect.
-export function liveReply(text: string, emit: (event: AgentEvent) => void) {
+export function liveReply(
+  text: string,
+  emit: (event: AgentEvent) => void,
+  existing?: ReadonlySet<string>,
+) {
   let anchor: string | undefined;
   let answered = false;
   return (event: AgentEvent) => {
@@ -264,7 +371,22 @@ export function liveReply(text: string, emit: (event: AgentEvent) => void) {
     if (event.type === 'MESSAGES_SNAPSHOT' && event.messages && !answered) {
       const last = event.messages.at(-1);
       if (last?.role === 'user' && last.content?.trim() === text.trim()) anchor = last.id;
-      if (anchor && last?.role === 'assistant' && last.content && event.messages.at(-2)?.id === anchor) {
+      const question = event.messages.at(-2);
+      // A fast run may finish before the AG-UI observer attaches. Its first frame already
+      // contains both messages. Only pace it when the pair is absent from local history.
+      if (
+        !anchor &&
+        existing &&
+        question?.role === 'user' &&
+        question.content.trim() === text.trim() &&
+        !existing.has(question.id) &&
+        last?.role === 'assistant' &&
+        !existing.has(last.id)
+      ) {
+        anchor = question.id;
+        emit({ ...event, messages: event.messages.slice(0, -1) });
+      }
+      if (anchor && last?.role === 'assistant' && last.content && question?.id === anchor) {
         answered = true;
         emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: last.id, delta: last.content });
       }

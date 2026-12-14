@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useStore } from './store';
 import { pendingMedia, problem, type Action, type Child, type Message } from './model';
-import { fromThread, liveReply, playback, receive, type Conversation } from './stream';
+import { fromThread, mergeDocuments, liveReply, playback, receive, type Conversation } from './stream';
 
 export function useConversation(
   initialId: string | undefined,
@@ -11,10 +11,15 @@ export function useConversation(
   harness: boolean,
   promptId?: number,
   approvalMode?: string,
+  root?: string,
 ) {
-  const { client, refresh, approvals } = useStore();
+  const { client, refresh, approvals, demo } = useStore();
   const [id, setId] = useState(initialId);
   const [conversation, setConversation] = useState<Conversation>({ messages: [], cards: {} });
+  const knownMessages = useRef(new Set<string>());
+  useEffect(() => {
+    knownMessages.current = new Set(conversation.messages.map((m) => m.id));
+  }, [conversation.messages]);
   const [older, setOlder] = useState<Message[]>([]);
   const [before, setBefore] = useState<number | null>();
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -39,6 +44,7 @@ export function useConversation(
       const { signal } = controller;
       setError('');
       setBusy(true);
+      const history = knownMessages.current;
       let submitted = false;
       let optimisticId = '';
       revision.current++;
@@ -62,9 +68,9 @@ export function useConversation(
             );
             // Ancillary requests must not delay attaching to a running stream.
             const ticket = ++revision.current;
-            if (harness)
+            if (harness || root)
               void client
-                .children(threadId)
+                .children(root || threadId)
                 .then((rows) => {
                   if (!signal.aborted && ticket === revision.current) setChildren(rows);
                 })
@@ -110,9 +116,7 @@ export function useConversation(
           setConversation((current) => batch.reduce(receive, current)),
         );
         const emit =
-          action && 'text' in action && !('operation' in action)
-            ? liveReply(action.text, player.push)
-            : player.push;
+          action && 'text' in action ? liveReply(action.text, player.push, history) : player.push;
         try {
           await client.run(threadId, run, action ?? { observe: true }, signal, (event) => {
             if (event.type === 'RUN_STARTED' || event.type === 'RUN_FINISHED') submitted = true;
@@ -143,7 +147,7 @@ export function useConversation(
         }
       }
     },
-    [client, refresh, agentId, promptId, approvalMode, harness],
+    [client, refresh, agentId, promptId, approvalMode, harness, root],
   );
 
   const invalidate = useCallback(() => {
@@ -193,6 +197,51 @@ export function useConversation(
     };
   }, [busy, client, id, conversation.messages]);
 
+  const documentTools =
+    !demo && ['standard-chat', 'harness-agent', 'plan-execution-assistant'].includes(agentId);
+  useEffect(() => {
+    if (!client || !id || busy || !documentTools) return;
+    let disposed = false;
+    let pending = false;
+    let previous = '';
+    const update = async () => {
+      if (pending || AppState.currentState !== 'active') return;
+      pending = true;
+      const ticket = revision.current;
+      try {
+        const tasks = await client.documents(id);
+        const signature = JSON.stringify(tasks);
+        if (signature === previous || disposed || ticket !== revision.current || active.current) return;
+        const snapshot = tasks.length ? await client.thread(id) : undefined;
+        if (disposed || ticket !== revision.current || active.current) return;
+        if (snapshot?.executing) {
+          void execute();
+          return;
+        }
+        previous = signature;
+        setConversation((current) => {
+          if (!snapshot) return mergeDocuments(current, tasks);
+          const next = fromThread(snapshot);
+          return mergeDocuments({ ...next, cards: { ...current.cards, ...next.cards } }, tasks);
+        });
+      } catch {
+        /* Preserve the last good task list until the next poll. */
+      } finally {
+        pending = false;
+      }
+    };
+    void update();
+    const timer = setInterval(update, 5000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [client, id, busy, documentTools, execute]);
+
+  function syncIfIdle() {
+    if (!active.current) void execute();
+  }
+
   async function stop(pause = false) {
     if (!id || !runId || !client) return;
     try {
@@ -228,6 +277,8 @@ export function useConversation(
   return {
     id,
     prepare,
+    documentTools,
+    syncIfIdle,
     more,
     before,
     loadingOlder,
