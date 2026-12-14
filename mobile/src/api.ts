@@ -2,7 +2,22 @@ import { fetch } from 'expo/fetch';
 import { randomUUID } from 'expo-crypto';
 import { File } from 'expo-file-system';
 import { frames, type AgentEvent } from './stream';
-import type { Account, Action, Approval, Session, Task, Thread } from './model';
+import type {
+  Account,
+  Action,
+  Approval,
+  Session,
+  Task,
+  Thread,
+  Agent,
+  Prompt,
+  Child,
+  TeamSession,
+  Order,
+  Proposal,
+  OrderJob,
+  Message,
+} from './model';
 
 export type Slider = {
   id: string;
@@ -81,11 +96,47 @@ export function service(origin: string, token = '', expired = () => {}) {
     history: (page = 0) => json<Session[]>('/chat/sessions/history?size=30&page=' + page),
     tasks: () => json<Task[]>('/workspace/tasks'),
     approvals: () => json<Approval[]>('/chat/approvals/pending'),
-    create: async (agentId: string) =>
+    message: (thread: string, id: string) =>
+      json<Message>(
+        '/chat/sessions/' + encodeURIComponent(thread) + '/messages/' + encodeURIComponent(id),
+      ),
+    older: (id: string, before: number) =>
+      json<Thread['messages']>(
+        '/chat/sessions/' + encodeURIComponent(id) + '/messages?limit=50&beforeSeq=' + before,
+      ),
+    proposals: (id: string) =>
+      json<Proposal[]>('/automations/proposals?sessionId=' + encodeURIComponent(id)),
+    decideProposal: (id: string, confirm: boolean, revision?: string) =>
+      json<Proposal>(
+        '/automations/proposals/' + encodeURIComponent(id) + (confirm ? '/confirm' : '/discard'),
+        confirm && revision ? { revision } : {},
+      ),
+    agents: () => json<Agent[]>('/agents'),
+    prompts: () => json<Prompt[]>('/chat/system-prompts'),
+    children: (id: string) => json<Child[]>('/chat/sessions/' + encodeURIComponent(id) + '/subagents'),
+    team: () => json<TeamSession>('/team/matrix-session'),
+    orderCommand: (thread: string, order: Order, generation: string, action: string, detail: string) =>
+      json<OrderJob>('/orders/threads/' + encodeURIComponent(thread) + '/commands', {
+        commandId: randomUUID(),
+        orderId: order.id,
+        revision: order.revision,
+        generation,
+        action,
+        detail,
+      }),
+    orderJob: (id: string) => json<OrderJob>('/orders/commands/' + encodeURIComponent(id)),
+    orders: (id: string) =>
+      json<{ orders: Order[]; generation: string }>('/orders?threadId=' + encodeURIComponent(id)),
+    pause: (id: string, runId: string) =>
+      json('/chat/agui/threads/' + encodeURIComponent(id) + '/pause', { runId }),
+    create: async (agentId: string, promptId?: number, approvalMode?: string) =>
       (
         await json<{ session: Session }>('/chat/sessions/create', {
           agentId,
-          approvalMode: agentId === 'harness-agent' ? 'DEFAULT' : null,
+          promptId: promptId ?? null,
+          approvalMode:
+            approvalMode ??
+            (['harness-agent', 'order-processing-assistant'].includes(agentId) ? 'DEFAULT' : null),
         })
       ).session,
     thread: (id: string) => json<Thread>('/chat/agui/threads/' + encodeURIComponent(id)),
@@ -99,11 +150,12 @@ export function service(origin: string, token = '', expired = () => {}) {
       emit: (e: AgentEvent) => void,
     ) {
       const resources = [];
-      if ('file' in action && action.file) {
+      for (const file of 'files' in action ? (action.files ?? []) : []) {
         const form = new FormData();
-        form.append('file', new File(action.file.uri), action.file.name);
+        form.append('file', new File(file.uri), file.name);
         form.append('role', 'ATTACHMENT');
         const uploaded = await (await request('/chat/resources/upload', form, signal)).json();
+        if (!uploaded.resourceId) throw Error(uploaded.message || '附件上传失败');
         resources.push({ resourceId: uploaded.resourceId, source: 'UPLOAD', role: 'ATTACHMENT' });
       }
       const response = await request(
@@ -115,7 +167,7 @@ export function service(origin: string, token = '', expired = () => {}) {
           tools: [],
           context: [],
           messages: 'text' in action ? [{ id: randomUUID(), role: 'user', content: action.text }] : [],
-          forwardedProps: 'text' in action ? { resources } : action,
+          forwardedProps: 'text' in action && !('operation' in action) ? { resources } : action,
         },
         signal,
         true,

@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { House, MessagesSquare, ListChecks, UserRound } from 'lucide-react-native';
+import { House, Bot, MessagesSquare, ListChecks, UserRound } from 'lucide-react-native';
 import { c } from '../../components/ui';
 import { useStore } from '../../store';
 export default function Navigation() {
@@ -19,6 +19,7 @@ export default function Navigation() {
         [
           ['index', '首页', House],
           ['chats', '对话', MessagesSquare],
+          ['agents', '助手', Bot],
           ['tasks', '任务', ListChecks],
           ['me', '我的', UserRound],
         ] as const

@@ -1,6 +1,6 @@
 import { useState, Fragment } from 'react';
 import { View, Text, TextInput, Alert } from 'react-native';
-import { SquarePen } from 'lucide-react-native';
+import { SquarePen, UsersRound, ChevronRight } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useStore } from '../../store';
 import { problem, type Session } from '../../model';
@@ -48,6 +48,14 @@ export default function Chats() {
         placeholderTextColor={c.muted}
         clearButtonMode="while-editing"
       />
+      <Tap style={[s.row, s.card, { padding: 16 }]} onPress={() => router.push('/team')}>
+        <UsersRound size={24} color={c.purple} />
+        <View style={s.grow}>
+          <Text style={s.label}>团队聊天</Text>
+          <Text style={s.note}>团队群聊 · 与成员私聊</Text>
+        </View>
+        <ChevronRight color={c.muted} size={18} />
+      </Tap>
       {filtered.length ? (
         <View style={s.card}>
           {filtered.map((item, i) => (

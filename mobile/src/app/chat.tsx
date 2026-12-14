@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   Image as Picture,
   Paperclip,
+  Pause,
   Plus,
   RefreshCw,
   Square,
@@ -25,12 +26,17 @@ import {
 } from 'lucide-react-native';
 import * as Picker from 'expo-image-picker';
 import { getDocumentAsync } from 'expo-document-picker';
+import { Answer } from '../components/Answer';
+import { Resource } from '../components/Resource';
+import { OrderCard } from '../components/OrderCard';
+import { ActivityCard, ChildLink } from '../components/ActivityCard';
+import { timeline } from '../stream';
 import { useStore } from '../store';
 import { useConversation } from '../useConversation';
-import { problem, type Attachment, type Message } from '../model';
+import { problem, status, type Attachment, type Order, type Message } from '../model';
 import { s, c, Tap, Logo } from '../components/ui';
 
-function Bubble({ message }: { message: Message }) {
+function Bubble({ message, name, edit }: { message: Message; name: string; edit?: () => void }) {
   const { account } = useStore();
   const mine = message.role === 'user';
   return (
@@ -38,28 +44,31 @@ function Bubble({ message }: { message: Message }) {
       {!mine && (
         <View style={[s.row, { gap: 7 }]}>
           <Logo size={23} />
-          <Text style={s.link}>H Agent</Text>
+          <Text style={s.link}>{name}</Text>
         </View>
       )}
+      {!!message.payload?.status && <Text style={s.note}>{status(message.payload.status)}</Text>}
       {message.resources?.map((r, i) => {
         const safe = r.viewUrl?.startsWith('/api/chat/resources/') && !r.viewUrl.includes('..');
-        return safe && r.mimeType?.startsWith('image/') && account?.token ? (
-          <Image
-            key={i}
-            resizeMode="contain"
-            style={{ width: 220, height: 180, borderRadius: 14 }}
-            source={{
-              uri: account.origin + r.viewUrl,
-              headers: { Authorization: 'Bearer ' + account.token },
-            }}
-          />
-        ) : (
-          <Text key={i} style={s.note}>
-            {r.fileName}
-          </Text>
+        return (
+          <View key={i} style={{ gap: 5 }}>
+            {safe && r.mimeType?.startsWith('image/') && account?.token ? (
+              <Image
+                key={i}
+                resizeMode="contain"
+                style={{ width: 220, height: 180, borderRadius: 14 }}
+                source={{
+                  uri: account.origin + r.viewUrl,
+                  headers: { Authorization: 'Bearer ' + account.token },
+                }}
+              />
+            ) : null}
+            <Resource name={r.fileName} path={r.downloadUrl || r.viewUrl} />
+          </View>
         );
       })}
-      {!!message.content && (
+      {!!message.content && !mine && <Answer text={message.content} />}
+      {!!message.content && mine && (
         <Text
           selectable
           style={[
@@ -76,20 +85,85 @@ function Bubble({ message }: { message: Message }) {
           {message.content}
         </Text>
       )}
+      {edit && (
+        <Tap onPress={edit} style={{ alignSelf: 'flex-end' }}>
+          <Text style={s.note}>编辑并重新生成</Text>
+        </Tap>
+      )}
     </View>
   );
 }
 
+const modes = [
+  ['DEFAULT', '标准审批'],
+  ['EXPLORE', '只读探索'],
+  ['ACCEPT_EDITS', '自动接受编辑'],
+  ['DONT_ASK', '自动拒绝需审批操作'],
+  ['BYPASS', '完全放行'],
+];
 export default function Chat() {
-  const { id, title, mode } = useLocalSearchParams<{ id?: string; title?: string; mode?: string }>();
-  const team = mode === 'team';
-  const { demo } = useStore();
-  const chat = useConversation(id, team);
+  const params = useLocalSearchParams<{
+    id?: string;
+    title?: string;
+    mode?: string;
+    agentId?: string;
+    runtime?: string;
+    promptId?: string;
+    name?: string;
+    summary?: string;
+  }>();
+  const { id, title, mode } = params;
+  const { demo, client, sessions } = useStore();
+  const history = sessions.find((row) => row.sessionId === id);
+  const agentId =
+    params.agentId || history?.agentId || (mode === 'team' ? 'harness-agent' : 'standard-chat');
+  const harness =
+    (params.runtime || history?.runtimeType) === 'HARNESS_STREAMING' ||
+    ['harness-agent', 'order-processing-assistant'].includes(agentId);
+  const name = params.name || history?.agentDisplayName || (harness ? '协作助手' : '通用助手');
+  const [permission, setPermission] = useState('DEFAULT');
+  const chat = useConversation(
+    id,
+    agentId,
+    harness,
+    params.promptId ? Number(params.promptId) : undefined,
+    harness ? permission : undefined,
+  );
   const [draft, setDraft] = useState('');
-  const [file, setFile] = useState<Attachment>();
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [editing, setEditing] = useState('');
+  const [orders, setOrders] = useState<{ orders: Order[]; generation: string }>();
+  const { messages, cards } = chat.conversation;
+  const lastUser = messages.filter((m) => m.role === 'user').at(-1)?.id;
+  const children = new Map(chat.children.map((child) => [child.sessionId, child]));
+  let latest = 0;
+  for (const { content } of Object.values(cards)) {
+    if (content.subagent && (chat.busy || !children.has(content.subagent.sessionId)))
+      children.set(content.subagent.sessionId, content.subagent);
+    if (content.plan) latest = Math.max(latest, content.plan.version);
+  }
+  function reference(text: string) {
+    setOrders(undefined);
+    setDraft((prev) => (prev ? prev + '\n\n' + text : text));
+    input.current?.focus();
+  }
+  async function pickOrder() {
+    if (!client || chat.busy) return;
+    if (orders) {
+      setOrders(undefined);
+      return;
+    }
+    try {
+      const threadId = chat.id || (await chat.prepare());
+      if (threadId) setOrders(await client.orders(threadId));
+    } catch (e) {
+      Alert.alert('加载订单失败', problem(e));
+    }
+  }
   const [tools, setTools] = useState(false);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const nearEnd = useRef(true);
+  const opened = useRef(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const approval = chat.approval;
   async function choose(kind: string) {
@@ -97,7 +171,7 @@ export default function Chat() {
     try {
       if (kind === 'file') {
         const result = await getDocumentAsync({ copyToCacheDirectory: true });
-        if (!result.canceled) setFile(result.assets[0]);
+        if (!result.canceled) setFiles((prev) => [...prev, result.assets[0]]);
       } else {
         if (kind === 'camera' && !(await Picker.requestCameraPermissionsAsync()).granted)
           throw Error('请在系统设置中允许访问相机');
@@ -107,7 +181,10 @@ export default function Chat() {
             : await Picker.launchImageLibraryAsync({ mediaTypes: ['images'] });
         if (!result.canceled) {
           const a = result.assets[0];
-          setFile({ uri: a.uri, name: a.fileName || a.uri.split('/').pop() || 'photo.jpg' });
+          setFiles((prev) => [
+            ...prev,
+            { uri: a.uri, name: a.fileName || a.uri.split('/').pop() || 'photo.jpg' },
+          ]);
         }
       }
     } catch (e) {
@@ -121,18 +198,26 @@ export default function Chat() {
     }
   }, [mode]);
   function send() {
-    const text = draft.trim() || (file ? '请帮我分析这个附件' : '');
+    const text = draft.trim() || (files.length ? '请帮我分析附件' : '');
     if (!text || chat.busy) return;
+    if (text.length > 4000) {
+      Alert.alert('消息和引用合计不能超过 4000 字');
+      return;
+    }
     nearEnd.current = true;
     setTools(false);
     setDraft('');
-    setFile(undefined);
-    void chat.execute({ text, file }).then((ok) => {
-      if (!ok) {
-        setDraft((current) => current || draft);
-        setFile((current) => current ?? file);
-      }
-    });
+    setFiles([]);
+    setEditing('');
+    void chat
+      .execute(editing ? { operation: 'edit', messageId: editing, text } : { text, files })
+      .then((ok) => {
+        if (!ok) {
+          setDraft((current) => current || draft);
+          setFiles((current) => (current.length ? current : files));
+          setEditing(editing);
+        }
+      });
   }
   function decide(decision: 'APPROVE' | 'DENY') {
     if (!approval) return;
@@ -160,8 +245,9 @@ export default function Chat() {
           </Tap>
           <View style={[s.grow, { alignItems: 'center' }]}>
             <Text numberOfLines={1} style={s.label}>
-              {title || (team ? '协作助手' : '通用助手')}
+              {title || name}
             </Text>
+            {title && <Text style={s.note}>{name}</Text>}
             {demo && <Text style={s.note}>本地体验</Text>}
           </View>
           <Tap
@@ -178,27 +264,62 @@ export default function Chat() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={{ padding: 20, gap: 24, flexGrow: 1 }}
+          onScrollBeginDrag={() => {
+            nearEnd.current = false;
+          }}
           onScroll={(e) => {
             const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
             nearEnd.current = contentSize.height - layoutMeasurement.height - contentOffset.y < 90;
           }}
           scrollEventThrottle={80}
           onContentSizeChange={() => {
-            if (nearEnd.current) scroller.current?.scrollToEnd({ animated: false });
+            if (nearEnd.current && (!opened.current || chat.busy || !!orders))
+              scroller.current?.scrollToEnd({ animated: false });
+            if (messages.length) opened.current = true;
           }}
         >
           {!chat.id && !chat.busy && (
             <View style={{ gap: 16, paddingTop: 36 }}>
               <Logo size={52} />
-              <Text style={s.title}>{team ? '一起完成一项任务' : '有什么可以帮你？'}</Text>
+              <Text style={s.title}>{name}</Text>
               <Text style={s.note}>
-                {team
-                  ? '描述目标和交付要求。需要批准的操作会在这里显示。'
-                  : '发来一个问题、一张照片，或一份想读懂的文件。'}
+                {params.summary ||
+                  (harness
+                    ? '描述目标和交付要求。需要批准的操作会在这里显示。'
+                    : '发来一个问题、一张照片，或一份想读懂的文件。')}
               </Text>
-              {(team
+              {harness && (
+                <View style={{ gap: 8 }}>
+                  <Text style={s.label}>批准模式</Text>
+                  <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
+                    {modes.map(([key, label]) => (
+                      <Tap
+                        key={key}
+                        style={{
+                          backgroundColor: permission === key ? c.pale : c.base,
+                          padding: 10,
+                          borderRadius: 12,
+                        }}
+                        onPress={() => {
+                          if (key === 'BYPASS')
+                            Alert.alert('完全放行？', '本次会话将跳过权限确认，仅用于可信环境。', [
+                              { text: '取消', style: 'cancel' },
+                              { text: '确认', onPress: () => setPermission(key) },
+                            ]);
+                          else setPermission(key);
+                        }}
+                      >
+                        <Text style={permission === key ? s.link : s.note}>{label}</Text>
+                      </Tap>
+                    ))}
+                  </View>
+                </View>
+              )}
+              {(agentId === 'harness-agent'
                 ? ['调研并比较三个方案，最后给出建议', '把这个项目拆成一周的执行计划']
-                : ['提取这份资料的重点和待办', '帮我规划一个轻松的周末']
+                : agentId === 'standard-chat' && !params.promptId
+                  ? ['提取这份资料的重点和待办', '帮我规划一个轻松的周末']
+                  : ['你能帮我完成哪些任务？']
               ).map((text) => (
                 <Tap
                   key={text}
@@ -213,9 +334,64 @@ export default function Chat() {
               ))}
             </View>
           )}
-          {chat.messages.map((m) => (
-            <Bubble key={m.id} message={m} />
+          {!!chat.before && (
+            <Tap
+              disabled={chat.loadingOlder || chat.busy}
+              onPress={() => {
+                nearEnd.current = false;
+                void chat.more();
+              }}
+            >
+              <Text style={[s.link, { textAlign: 'center' }]}>
+                {chat.loadingOlder ? '正在加载…' : '加载更早的消息'}
+              </Text>
+            </Tap>
+          )}
+          {Array.from(children.values()).map((item) => (
+            <ChildLink key={item.sessionId} item={item} />
           ))}
+          {timeline(chat.conversation).map((item) =>
+            'activityType' in item ? (
+              <ActivityCard
+                key={'card-' + item.id}
+                card={item}
+                live={chat.busy}
+                latest={latest === item.content.plan?.version}
+                reference={reference}
+                submit={chat.busy || approval ? undefined : (text) => void chat.execute({ text })}
+              />
+            ) : (
+              <Bubble
+                key={item.id}
+                message={item}
+                name={name}
+                edit={
+                  !demo && !chat.busy && !approval && item.id === lastUser && !draft && !files.length
+                    ? () => {
+                        setEditing(item.id);
+                        setDraft(item.content);
+                        input.current?.focus();
+                      }
+                    : undefined
+                }
+              />
+            ),
+          )}
+          {orders && (
+            <View style={s.block}>
+              <Text style={s.h2}>{orders.orders.length ? '选择订单或工单' : '没有可选的订单'}</Text>
+              {orders.orders.map((order) => (
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  generation={orders.generation}
+                  thread={chat.id}
+                  disabled={chat.busy}
+                  reference={reference}
+                />
+              ))}
+            </View>
+          )}
           {chat.busy && (
             <View style={s.row}>
               <ActivityIndicator color={c.purple} />
@@ -258,17 +434,45 @@ export default function Chat() {
               </Text>
             </Tap>
           )}
-          {file && (
-            <View style={[s.between, { paddingLeft: 12 }]}>
-              <Text style={[s.note, s.grow]} numberOfLines={1}>
-                {file.name}
-              </Text>
-              <Tap label="移除附件" style={s.circle} onPress={() => setFile(undefined)}>
-                <X color={c.muted} size={17} />
-              </Tap>
-            </View>
+          {editing && (
+            <Tap
+              onPress={() => {
+                setEditing('');
+                setDraft('');
+              }}
+            >
+              <Text style={s.link}>正在编辑上条消息 · 取消</Text>
+            </Tap>
           )}
-          {tools && (
+          {chat.paused && !chat.busy && !approval && !editing && (
+            <Tap onPress={() => void chat.execute({ operation: 'continue', sourceRunId: chat.paused! })}>
+              <Text style={s.link}>已暂停 · 继续回答</Text>
+            </Tap>
+          )}
+          {agentId === 'order-processing-assistant' && !chat.busy && !editing && (
+            <Tap onPress={pickOrder}>
+              <Text style={s.link}>{orders ? '收起订单' : '选择订单或工单'}</Text>
+            </Tap>
+          )}
+          {!!files.length && (
+            <ScrollView style={{ maxHeight: 112 }}>
+              {files.map((file, index) => (
+                <View key={index} style={[s.between, { paddingLeft: 12 }]}>
+                  <Text style={[s.note, s.grow]} numberOfLines={1}>
+                    {file.name}
+                  </Text>
+                  <Tap
+                    label="移除附件"
+                    style={s.circle}
+                    onPress={() => setFiles(files.filter((_, i) => i !== index))}
+                  >
+                    <X color={c.muted} size={17} />
+                  </Tap>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+          {tools && !editing && files.length < 20 && (
             <View style={[s.row, { justifyContent: 'space-around' }]}>
               {(
                 [
@@ -285,7 +489,12 @@ export default function Chat() {
             </View>
           )}
           <View style={[s.row, { backgroundColor: c.base, borderRadius: 25, padding: 6, gap: 6 }]}>
-            <Tap label="添加附件" style={s.circle} onPress={() => setTools(!tools)}>
+            <Tap
+              disabled={!!editing || files.length >= 20}
+              label="添加附件"
+              style={s.circle}
+              onPress={() => setTools(!tools)}
+            >
               <Plus color={c.ink} size={22} />
             </Tap>
             <TextInput
@@ -294,11 +503,16 @@ export default function Chat() {
               onChangeText={setDraft}
               style={[s.grow, { fontSize: 16, color: c.ink, maxHeight: 130, paddingVertical: 10 }]}
               editable={!approval}
-              placeholder={approval ? '请先处理审批' : '发消息给 H Agent'}
+              placeholder={approval ? '请先处理审批' : '发消息给 ' + name}
               placeholderTextColor={c.muted}
               multiline
               maxLength={4000}
             />
+            {chat.runId && !demo && (
+              <Tap label="暂停" style={s.circle} onPress={() => void chat.stop(true)}>
+                <Pause size={18} color={c.purple} />
+              </Tap>
+            )}
             {chat.runId ? (
               <Tap
                 label="停止执行"
@@ -306,7 +520,7 @@ export default function Chat() {
                 onPress={() =>
                   Alert.alert('停止本次执行？', '其他设备上的本次执行也会停止。', [
                     { text: '返回', style: 'cancel' },
-                    { text: '停止', style: 'destructive', onPress: chat.stop },
+                    { text: '停止', style: 'destructive', onPress: () => void chat.stop() },
                   ])
                 }
               >
@@ -315,7 +529,7 @@ export default function Chat() {
             ) : (
               <Tap
                 label="发送"
-                disabled={chat.busy || !!approval || (!draft.trim() && !file)}
+                disabled={chat.busy || !!approval || (!draft.trim() && !files.length)}
                 onPress={send}
                 style={[s.circle, { backgroundColor: c.purple }]}
               >

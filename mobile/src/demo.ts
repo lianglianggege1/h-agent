@@ -1,4 +1,4 @@
-import type { Approval, Message, Session, Task } from './model';
+import type { Activity, Approval, Message, Session, Task } from './model';
 import type { Client } from './api';
 
 export function demoClient(): Client {
@@ -12,6 +12,7 @@ export function demoClient(): Client {
     }),
   );
   const messages: Record<string, Message[]> = {};
+  const activities: Record<string, Activity[]> = {};
   const replies = [
     '第一天从北山街出发，沿着西湖散步。第二天留给龙井村和九溪，下午坐高铁回家。\n\n想把第一天安排得更轻松吗？',
     '已按本周进展、待解决问题和下周计划整理好笔记。写入知识库前，需要你确认一次。',
@@ -68,12 +69,39 @@ export function demoClient(): Client {
     history: async (page) => (page ? [] : [...sessions]),
     tasks: async () => tasks,
     approvals: async () => [...approvals],
+    agents: async () =>
+      ['standard-chat', 'harness-agent', 'plan-execution-assistant'].map((agentId, i) => ({
+        agentId,
+        displayName: ['通用助手', '协作助手', '计划执行助手'][i],
+        summary: ['提问和分析资料', '分配任务给协作者', '分步骤完成目标'][i],
+        tags: [],
+        domain: i === 2 ? '规划' : '通用',
+        enabled: true,
+        runtimeType: i === 1 ? 'HARNESS_STREAMING' : 'STANDARD_STREAMING_CHAT',
+      })),
+    message: unavailable,
+    older: async () => ({ messages: [] }),
+    proposals: async () => [],
+    decideProposal: unavailable,
+    prompts: async () => [],
+    children: async () => [],
+    team: unavailable,
+    orderCommand: unavailable,
+    orderJob: unavailable,
+    orders: async () => ({ orders: [], generation: '' }),
+    pause: unavailable,
     create: async (agent) => {
       const session = {
         sessionId: String(sessions.length),
         title: '新对话',
         updatedAt: date(0),
-        agentDisplayName: agent === 'standard-chat' ? '通用助手' : '协作助手',
+        agentId: agent,
+        agentDisplayName:
+          agent === 'plan-execution-assistant'
+            ? '计划执行助手'
+            : agent === 'standard-chat'
+              ? '通用助手'
+              : '协作助手',
       };
       sessions.unshift(session);
       messages[session.sessionId] = [];
@@ -83,6 +111,7 @@ export function demoClient(): Client {
       messages: { messages: [...messages[id]] },
       activeRunId: null,
       executing: false,
+      runs: [{ activities: activities[id] ?? [] }],
     }),
     stop: async () => {},
     async run(id, runId, action, signal, emit) {
@@ -93,6 +122,41 @@ export function demoClient(): Client {
         thread.push({ id: runId + 'U', role: 'user', content: action.text });
       } else approvals.splice(0);
       emit({ type: 'MESSAGES_SNAPSHOT', messages: [...thread] });
+      if ('text' in action) {
+        const messageId = 'progress-' + runId;
+        const activityType = 'h-agent.progress';
+        const initial = {
+          runId,
+          status: 'RUNNING',
+          entries: [],
+          steps: [],
+          anchorMessageId: runId + 'U',
+          startedAt: Date.now(),
+        };
+        emit({ type: 'ACTIVITY_SNAPSHOT', messageId, activityType, content: initial });
+        const entry = {
+          id: 'demo',
+          type: 'reasoning' as const,
+          chunks: ['本地演示：正在整理问题，准备示例回复。'],
+        };
+        emit({
+          type: 'ACTIVITY_DELTA',
+          messageId,
+          activityType,
+          patch: [{ op: 'add', path: '/entries/-', value: entry }],
+        });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        if (signal.aborted) return;
+        const content = {
+          ...initial,
+          entries: [entry],
+          status: 'COMPLETED',
+          answerStarted: true,
+          processEndedAt: Date.now(),
+        };
+        (activities[id] ??= []).push({ id: messageId, activityType, content });
+        emit({ type: 'ACTIVITY_SNAPSHOT', messageId, activityType, content });
+      }
       const content =
         'decision' in action
           ? action.decision === 'APPROVE'

@@ -2,7 +2,7 @@
   "expo": {
     "name": "H Agent",
     "slug": "h-agent-mobile",
-    "version": "0.1.0",
+    "version": "2.0.0",
     "platforms": ["ios", "android"],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -17,12 +17,14 @@
     },
     "android": {
       "package": "com.hagent.personal",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#5046D9",
         "foregroundImage": "./assets/android-icon-foreground.png"
       }
     },
     "plugins": [
+      "expo-sharing",
       "expo-router",
       "expo-secure-store",
       [

@@ -37,7 +37,7 @@ export default function Profile() {
       <Tap style={[s.btn, { backgroundColor: 'white' }]} onPress={logout}>
         <Text style={[s.label, { color: c.red }]}>{demo ? '退出体验，连接服务' : '退出登录'}</Text>
       </Tap>
-      <Text style={[s.note, { textAlign: 'center' }]}>H Agent · 0.1.0</Text>
+      <Text style={[s.note, { textAlign: 'center' }]}>H Agent · 2.0.0</Text>
     </Page>
   );
 }

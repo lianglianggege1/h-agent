@@ -1,10 +1,13 @@
-import type { Message } from './model.ts';
+import type { Message, Activity, CardContent, Entry, Thread } from './model.ts';
 
 export type AgentEvent = {
   type: string;
   messages?: Message[];
   messageId?: string;
   delta?: string;
+  activityType?: string;
+  content?: CardContent;
+  patch?: Patch[];
   message?: string;
 };
 // SSE frames may span byte chunks, including in the middle of a Chinese character.
@@ -38,4 +41,191 @@ export function applyEvent(messages: Message[], event: AgentEvent) {
   if (!messages.some((m) => m.id === id))
     return [...messages, { id, role: 'assistant', content: event.delta }];
   return messages.map((m) => (m.id === id ? { ...m, content: m.content + event.delta } : m));
+}
+
+type Patch = { op: string; path: string; value: unknown };
+export type Conversation = { messages: Message[]; cards: Record<string, Activity> };
+export function fromThread(thread: Thread): Conversation {
+  const runs = thread.runs ?? [];
+  const messages = new Map(thread.messages.messages.map((m) => [m.id, m]));
+  const cards: Conversation['cards'] = {};
+  for (const run of runs) {
+    for (const m of run.partialMessages ?? []) messages.set(m.id, { ...m, role: 'assistant' });
+    for (const card of run.activities ?? []) cards[card.id] = card;
+  }
+  return { messages: [...messages.values()], cards };
+}
+
+// Only apply paths emitted by AguiRunProjection. A reconnect snapshot replaces all earlier chunks.
+function patchProgress(content: CardContent, { op, path, value }: Patch): CardContent {
+  if (op !== 'add' && op !== 'replace') return content;
+  if (path === '/steps' && Array.isArray(value)) return { ...content, steps: value };
+  if (path === '/answerStarted' && typeof value === 'boolean')
+    return { ...content, answerStarted: value };
+  if (path === '/processEndedAt' && typeof value === 'number')
+    return { ...content, processEndedAt: value };
+  const entries = content.entries ?? [];
+  if (path === '/entries/-' && value && typeof value === 'object')
+    return { ...content, entries: [...entries, value as Entry] };
+  const match = /^\/entries\/(\d+|last)\/chunks\/-$/.exec(path);
+  if (!match || typeof value !== 'string') return content;
+  const index = match[1] === 'last' ? entries.length - 1 : Number(match[1]);
+  if (entries[index]?.type !== 'reasoning') return content;
+  return {
+    ...content,
+    entries: entries.map((e, i) =>
+      i === index ? { ...e, chunks: [(e.chunks ?? []).join('') + value] } : e,
+    ),
+  };
+}
+
+export function receive(state: Conversation, event: AgentEvent): Conversation {
+  const { messageId: id, activityType, type } = event;
+  if (!id || !activityType) {
+    const messages = applyEvent(state.messages, event);
+    return messages === state.messages ? state : { ...state, messages };
+  }
+  const previous = state.cards[id];
+  const content =
+    type === 'ACTIVITY_SNAPSHOT'
+      ? event.content
+      : type === 'ACTIVITY_DELTA' && activityType === 'h-agent.progress' && previous
+        ? event.patch?.reduce(patchProgress, previous.content)
+        : undefined;
+  if (!content) return state;
+  if (activityType === 'h-agent.resource' && content.message) {
+    const m = content.message;
+    const messages = state.messages.some((item) => item.id === m.id)
+      ? state.messages.map((item) => (item.id === m.id ? m : item))
+      : [...state.messages, m];
+    return { ...state, messages };
+  }
+  return { ...state, cards: { ...state.cards, [id]: { id, activityType, content } } };
+}
+
+export function timeline({ messages, cards }: Conversation) {
+  const items: (Message | Activity)[] = [];
+  const grouped = new Map<string, Activity[]>();
+  const ids = new Set(messages.map((m) => m.id));
+  const withReasoning = new Set<string>();
+  let turn = '';
+  const turns = new Map<string, string>();
+  for (const m of messages) {
+    if (m.role === 'user') turn = m.id;
+    turns.set(m.id, turn);
+  }
+  for (const card of Object.values(cards)) {
+    const {
+      anchorMessageId: anchor,
+      anchorPlacement,
+      entries,
+      reasoning,
+      replacesPrevious,
+    } = card.content;
+    if (anchor && !ids.has(anchor) && card.content.status !== 'RUNNING') continue;
+    if (
+      card.activityType === 'h-agent.progress' &&
+      anchor &&
+      (reasoning || entries?.some((e) => e.type === 'reasoning'))
+    )
+      withReasoning.add(turns.get(anchor) ?? anchor);
+    const key = anchor && ids.has(anchor) ? (anchorPlacement ?? 'AFTER') + anchor : 'tail';
+    let list = grouped.get(key) ?? [];
+    if (replacesPrevious && anchor)
+      list = list.filter(
+        (item) => item.activityType !== 'h-agent.progress' || item.content.anchorMessageId !== anchor,
+      );
+    grouped.set(key, [...list, card]);
+  }
+  for (const m of messages) {
+    items.push(...(grouped.get('BEFORE' + m.id) ?? []));
+    if (m.messageType === 'REASONING' || m.role === 'system') {
+      const reasoning = m.messageType === 'REASONING';
+      if (!reasoning || !withReasoning.has(turns.get(m.id)!))
+        items.push({
+          id: m.id,
+          activityType: reasoning ? 'h-agent.reasoning' : 'h-agent.assignment',
+          content: { text: m.content },
+        });
+    } else items.push(m);
+    items.push(...(grouped.get('AFTER' + m.id) ?? []));
+  }
+  return items.concat(grouped.get('tail') ?? []);
+}
+
+// Expo may deliver an entire SSE burst at once. Pace only live text, never replay history.
+function* split(event: AgentEvent): Generator<AgentEvent> {
+  if (event.type === 'TEXT_MESSAGE_CONTENT' && event.delta) {
+    for (const part of event.delta.match(/[\s\S]{1,4}/gu) ?? []) yield { ...event, delta: part };
+    return;
+  }
+  if (event.type === 'ACTIVITY_DELTA' && event.patch) {
+    for (const patch of event.patch) {
+      const { path, value } = patch;
+      const entry = path === '/entries/-' ? (value as Entry) : undefined;
+      const text =
+        entry?.type === 'reasoning'
+          ? entry.chunks?.join('')
+          : path.endsWith('/chunks/-') && typeof value === 'string'
+            ? value
+            : undefined;
+      if (!text) {
+        yield { ...event, patch: [patch] };
+        continue;
+      }
+      let first = true;
+      for (const part of text.match(/[\s\S]{1,4}/gu) ?? []) {
+        yield {
+          ...event,
+          patch: [
+            entry
+              ? first
+                ? { ...patch, value: { ...entry, chunks: [part] } }
+                : { ...patch, path: '/entries/last/chunks/-', value: part }
+              : { ...patch, value: part },
+          ],
+        };
+        first = false;
+      }
+    }
+    return;
+  }
+  yield event;
+}
+
+export function playback(signal: AbortSignal, apply: (batch: AgentEvent[]) => void) {
+  const queue: AgentEvent[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let resolve: () => void;
+  const done = new Promise<void>((finish) => (resolve = finish));
+  let ended = false;
+  function cancel() {
+    clearTimeout(timer);
+    queue.length = 0;
+    signal.removeEventListener('abort', cancel);
+    resolve();
+  }
+  function tick() {
+    timer = undefined;
+    if (signal.aborted) return cancel();
+    if (queue.length) {
+      const batch = queue.splice(0, Math.ceil(queue.length / 24));
+      apply(batch);
+    }
+    if (queue.length) timer = setTimeout(tick, 24);
+    else if (ended) cancel();
+  }
+  signal.addEventListener('abort', cancel);
+  return {
+    push(event: AgentEvent) {
+      if (signal.aborted || ended) return;
+      for (const part of split(event)) queue.push(part);
+      if (!timer) timer = setTimeout(tick, 0);
+    },
+    finish() {
+      ended = true;
+      if (!timer) cancel();
+      return done;
+    },
+  };
 }

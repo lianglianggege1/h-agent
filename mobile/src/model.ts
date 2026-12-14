@@ -1,6 +1,8 @@
 export type Session = {
   sessionId: string;
   title: string;
+  agentId?: string;
+  runtimeType?: string;
   agentDisplayName: string;
   updatedAt: string;
   lastUserMessage?: string;
@@ -10,7 +12,14 @@ export type Message = {
   role: string;
   content: string;
   messageType?: string;
-  resources?: { fileName: string; viewUrl: string; mimeType: string }[];
+  payload?: { status?: string } | null;
+  resources?: {
+    type?: string;
+    fileName: string;
+    downloadUrl?: string;
+    viewUrl: string;
+    mimeType: string;
+  }[];
 };
 export type Approval = {
   approvalId: string;
@@ -32,16 +41,36 @@ export type Inbox = { sessions: Session[]; tasks: Task[]; approvals: Approval[] 
 export type Account = { origin: string; email: string; token: string };
 export type Attachment = { uri: string; name: string };
 export type Action =
-  | { text: string; file?: Attachment }
+  | { text: string; files?: Attachment[] }
+  | { operation: 'continue'; sourceRunId: string }
+  | { operation: 'edit'; messageId: string; text: string }
   | { decision: 'APPROVE' | 'DENY'; approvalId: string }
   | { observe: true };
 export type Thread = {
-  messages: { messages: Message[] };
+  messages: { messages: Message[]; hasMore?: boolean; nextBeforeSeq?: number | null };
   activeRunId: string | null;
   executing: boolean;
+  pausedRunId?: string | null;
+  runs?: { activities?: Activity[]; partialMessages?: Message[] }[];
 };
 export const kinds = { DOCUMENT: '文档', VIDEO: '视频', AUTOMATION: '自动化' };
 const states: Record<string, string> = {
+  AVAILABLE: '可对话',
+  PENDING: '待处理',
+  PROCESSING: '处理中',
+  DRAFT: '草案',
+  BLOCKED: '受阻',
+  PAUSED: '已暂停',
+  WAITING: '等待中',
+  DISCARDED: '已放弃',
+  EXPIRED: '已过期',
+  WAITING_INPUT: '等待输入',
+  NEW: '待审核',
+  SHIPPED: '已发货',
+  READY: '待履约',
+  OPEN: '待认领',
+  RESOLVED: '已解决',
+  REJECTED: '已拒绝',
   PARSING: '解析中',
   PENDING_SUBMISSION: '已受理',
   QUEUED: '排队中',
@@ -114,4 +143,130 @@ export function stamp(iso: string) {
 }
 export function problem(e: unknown) {
   return e instanceof Error ? e.message : '操作失败，请重试';
+}
+
+export type Agent = {
+  agentId: string;
+  displayName: string;
+  domain: string;
+  summary: string;
+  tags: string[];
+  runtimeType: string;
+  enabled: boolean;
+};
+export type Prompt = { id: number; name: string; isDefault: boolean };
+export type Child = {
+  sessionId: string;
+  displayName: string;
+  assignment: string;
+  status: string;
+  displayOrder: number;
+};
+export type TeamSession = {
+  homeserverUrl: string;
+  roomId: string;
+  managerUserId: string;
+  workerUserId: string;
+  springWorkerUserId: string;
+  accessToken: string;
+  userId: string;
+};
+export type Entry = { id: string; type: 'reasoning' | 'step'; chunks?: string[]; stepId?: string };
+export type Step = {
+  id: string;
+  name: string;
+  status: string;
+  arguments?: Record<string, unknown>;
+  result?: string;
+};
+export type Progress = {
+  runId: string;
+  status: string;
+  entries: Entry[];
+  steps: Step[];
+  reasoning?: string;
+  answerStarted?: boolean;
+  startedAt?: number;
+  processEndedAt?: number;
+  replacesPrevious?: boolean;
+};
+export type Plan = {
+  version: number;
+  goal: string;
+  deliverable: string;
+  state: string;
+  steps: {
+    id: string;
+    title: string;
+    status: string;
+    expected: string;
+    result?: string;
+    blocker?: string;
+    artifact?: { fileName: string; downloadUrl: string };
+  }[];
+};
+export type OrderJob = { id: string; status: string; errorMessage?: string };
+export type Order = {
+  revision: number;
+  actions: string[];
+  id: string;
+  title: string;
+  stage: string;
+  amountCents: number;
+  tickets: { id: string; title: string; status: string }[];
+  decisions: { id: string; detail: string; status: string }[];
+};
+export type Chart = {
+  title: string;
+  table?: { columns: string[]; rows: unknown[][] };
+  option?: { series?: { name?: string; data?: unknown[] }[] };
+};
+export type CardContent = Partial<Progress> & {
+  anchorMessageId?: string;
+  anchorPlacement?: string;
+  turnAnchorMessageId?: string;
+  message?: Message;
+  text?: string;
+  subagent?: Child;
+  plan?: Plan;
+  order?: Order;
+  generation?: string;
+  threadId?: string;
+  ticketId?: string;
+  decisionId?: string;
+  chart?: Chart;
+  proposal?: Proposal;
+  task?: { title: string; fileName: string; status: string };
+};
+export type Activity = { id: string; activityType: string; content: CardContent };
+
+export type Proposal = {
+  id: string;
+  name?: string;
+  instruction?: string;
+  status: string;
+  action: string;
+  cronExpression?: string;
+  zoneId?: string;
+  updatedAt?: string;
+  anchorMessageId?: string;
+  anchorPlacement?: string;
+};
+
+const mediaStates = new Set([
+  'PENDING',
+  'PROCESSING',
+  'RUNNING',
+  'PENDING_SUBMISSION',
+  'IN_PROGRESS',
+  'MATERIALIZING',
+  'RETRY_WAIT',
+]);
+export function pendingMedia(message: Message) {
+  return (
+    message.role === 'assistant' &&
+    (message.messageType === 'VIDEO' || message.messageType === 'IMAGE') &&
+    mediaStates.has(message.payload?.status ?? '') &&
+    !message.resources?.some((r) => r.type?.toUpperCase() === message.messageType)
+  );
 }

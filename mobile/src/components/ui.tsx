@@ -195,7 +195,21 @@ export function openChat(id: string, title: string) {
 }
 export function SessionRow({ item }: { item: Session }) {
   return (
-    <Tap onPress={() => openChat(item.sessionId, item.title)} style={[s.row, { padding: 15 }]}>
+    <Tap
+      onPress={() =>
+        router.push({
+          pathname: '/chat',
+          params: {
+            id: item.sessionId,
+            title: item.title,
+            agentId: item.agentId,
+            name: item.agentDisplayName,
+            runtime: item.runtimeType,
+          },
+        })
+      }
+      style={[s.row, { padding: 15 }]}
+    >
       <Badge icon={MessageSquare} bg="#F2F3FA" color="#656D90" />
       <View style={[s.grow, { gap: 3 }]}>
         <Text numberOfLines={1} style={s.label}>
