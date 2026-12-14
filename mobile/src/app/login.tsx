@@ -78,8 +78,9 @@ function Puzzle({ data, submit }: { data: Slider; submit: (points: Track[], star
   );
 }
 export default function Login() {
-  const { change, error } = useStore();
-  const [origin, setOrigin] = useState(process.env.EXPO_PUBLIC_API_URL ?? '');
+  const { change, error, lastOrigin, rememberOrigin } = useStore();
+  const iosDefault = Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_IOS_API_URL : undefined;
+  const [origin, setOrigin] = useState(lastOrigin || iosDefault || process.env.EXPO_PUBLIC_API_URL || '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [captcha, setCaptcha] = useState<Slider>();
@@ -94,10 +95,14 @@ export default function Login() {
     setBusy(true);
     try {
       if (!origin.trim()) throw Error('请填写 H Agent 服务地址');
-      const api = service(originOf(origin, process.env.EXPO_PUBLIC_LAN === '1'));
+      const address = originOf(origin, process.env.EXPO_PUBLIC_LAN === '1');
+      const api = service(address);
       if (!email.includes('@') || password.length < 8) throw Error('请检查邮箱和密码，密码至少 8 位');
-      if (!captcha || !points) setCaptcha(await api.challenge(email.trim()));
-      else await change(await api.login(email.trim(), password, captcha, points, time!));
+      if (!captcha || !points) {
+        const challenge = await api.challenge(email.trim());
+        await rememberOrigin(address);
+        setCaptcha(challenge);
+      } else await change(await api.login(email.trim(), password, captcha, points, time!));
     } catch (e) {
       setCaptcha(undefined);
       setWarning(problem(e));

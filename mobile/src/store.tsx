@@ -15,31 +15,43 @@ import { demoClient } from './demo';
 import { problem, type Account, type Inbox } from './model';
 
 const key = 'hagent.account.v1';
+const originKey = 'hagent.origin.v1';
 const empty: Inbox = { sessions: [], approvals: [], tasks: [] };
 function useAccount() {
   const [account, setAccount] = useState<Account | null>(null);
+  const [lastOrigin, setLastOrigin] = useState('');
   const [ready, setReady] = useState(false);
   const [inbox, setInbox] = useState(empty);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   useEffect(() => {
-    SecureStore.getItemAsync(key)
-      .then((raw) => {
-        if (raw) setAccount(JSON.parse(raw));
+    Promise.all([SecureStore.getItemAsync(key), SecureStore.getItemAsync(originKey).catch(() => null)])
+      .then(([raw, saved]) => {
+        const restored: Account | null = raw ? JSON.parse(raw) : null;
+        setAccount(restored);
+        setLastOrigin(restored?.origin || saved || '');
+        if (restored?.token && !saved)
+          return SecureStore.setItemAsync(originKey, restored.origin);
       })
       .catch(() => setError('无法读取登录信息'))
       .finally(() => setReady(true));
   }, []);
+  const rememberOrigin = useCallback(async (origin: string) => {
+    await SecureStore.setItemAsync(originKey, origin);
+    setLastOrigin(origin);
+  }, []);
   const change = useCallback(async (next: Account | null) => {
-    if (next?.token) await SecureStore.setItemAsync(key, JSON.stringify(next));
-    else await SecureStore.deleteItemAsync(key);
+    if (next?.token) {
+      await rememberOrigin(next.origin);
+      await SecureStore.setItemAsync(key, JSON.stringify(next));
+    } else await SecureStore.deleteItemAsync(key);
     generation.current++;
     setInbox(empty);
     setError('');
     setBusy(false);
     setAccount(next);
-  }, []);
+  }, [rememberOrigin]);
   const demo = account?.origin === 'demo';
   const current = useRef(account);
   useEffect(() => {
@@ -101,7 +113,7 @@ function useAccount() {
       clearInterval(timer);
     };
   }, [refresh, client]);
-  return { ready, account, change, client, demo, ...inbox, error, busy, refresh };
+  return { ready, account, lastOrigin, rememberOrigin, change, client, demo, ...inbox, error, busy, refresh };
 }
 const Context = createContext<ReturnType<typeof useAccount> | null>(null);
 export function Provider({ children }: { children: ReactNode }) {
