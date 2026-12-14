@@ -134,14 +134,37 @@ export function Badge({
     </View>
   );
 }
-export function Page({ children }: { children: ReactNode }) {
+export function Page({
+  children,
+  directory = false,
+  onRefresh,
+}: {
+  children: ReactNode;
+  directory?: boolean;
+  onRefresh?: () => void;
+}) {
   const { refresh, error, busy, demo } = useStore();
   return (
-    <SafeAreaView style={[s.grow, { backgroundColor: c.base }]} edges={['top', 'right', 'left']}>
+    <SafeAreaView
+      style={[s.grow, { backgroundColor: directory ? 'white' : c.base }]}
+      edges={['top', 'right', 'left']}
+    >
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={s.pad}
-        refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} tintColor={c.purple} />}
+        contentContainerStyle={[
+          s.pad,
+          directory && { gap: 12, paddingHorizontal: 19, paddingBottom: 48 },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={busy}
+            onRefresh={() => {
+              void refresh();
+              onRefresh?.();
+            }}
+            tintColor={c.purple}
+          />
+        }
       >
         {demo && (
           <Text style={[s.note, { color: c.purple, textAlign: 'center' }]}>

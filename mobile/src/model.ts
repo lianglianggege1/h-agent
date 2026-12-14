@@ -1,6 +1,7 @@
 export type Session = {
   sessionId: string;
   title: string;
+  promptId?: number | null;
   agentId?: string;
   runtimeType?: string;
   agentDisplayName: string;

@@ -1,10 +1,11 @@
-import { useState, Fragment } from 'react';
-import { View, Text, TextInput, Alert } from 'react-native';
-import { SquarePen, UsersRound, ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
+import { View, Text, Alert } from 'react-native';
+import { SquarePen } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useStore } from '../../store';
-import { problem, type Session } from '../../model';
-import { s, c, Page, SessionRow, Tap, Empty } from '../../components/ui';
+import { problem, stamp, type Session } from '../../model';
+import { s, c, Page, Tap, Empty } from '../../components/ui';
+import { Avatar, SearchBar, TeamRow } from '../../components/Directory';
 export default function Chats() {
   const { sessions, client } = useStore();
   const [search, setSearch] = useState('');
@@ -32,41 +33,80 @@ export default function Chats() {
       setLoading(false);
     }
   }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const week = new Date(today);
+  week.setDate(week.getDate() - 6);
+  const sections = ['今天', '过去一周', '更早'].map((label, index) => ({
+    label,
+    rows: filtered.filter((row) => {
+      const date = new Date(row.updatedAt);
+      return (date >= today ? 0 : date >= week ? 1 : 2) === index;
+    }),
+  }));
   return (
-    <Page>
+    <Page directory>
       <View style={s.between}>
         <Text style={s.title}>对话</Text>
-        <Tap label="新对话" style={s.circle} onPress={() => router.push('/chat')}>
-          <SquarePen color={c.purple} size={21} />
+        <Tap
+          label="新对话"
+          style={[s.circle, { backgroundColor: c.pale }]}
+          onPress={() => router.push('/chat')}
+        >
+          <SquarePen color={c.purple} size={20} />
         </Tap>
       </View>
-      <TextInput
-        value={search}
-        onChangeText={setSearch}
-        style={s.field}
-        placeholder="搜索已加载的会话"
-        placeholderTextColor={c.muted}
-        clearButtonMode="while-editing"
-      />
-      <Tap style={[s.row, s.card, { padding: 16 }]} onPress={() => router.push('/team')}>
-        <UsersRound size={24} color={c.purple} />
-        <View style={s.grow}>
-          <Text style={s.label}>团队聊天</Text>
-          <Text style={s.note}>团队群聊 · 与成员私聊</Text>
-        </View>
-        <ChevronRight color={c.muted} size={18} />
-      </Tap>
-      {filtered.length ? (
-        <View style={s.card}>
-          {filtered.map((item, i) => (
-            <Fragment key={item.sessionId}>
-              {i > 0 && <View style={s.line} />}
-              <SessionRow item={item} />
-            </Fragment>
-          ))}
-        </View>
-      ) : (
-        <Empty text={search ? '未找到匹配的会话' : '还没有对话，点击右上角开始。'} />
+      <SearchBar value={search} onChange={setSearch} placeholder="搜索对话或助手" />
+      {!search.trim() && <TeamRow />}
+      {sections.map(
+        ({ label, rows }) =>
+          rows.length > 0 && (
+            <View key={label}>
+              <Text style={[s.note, { fontWeight: '600', marginVertical: 5 }]}>{label}</Text>
+              {rows.map((item) => (
+                <Tap
+                  key={item.sessionId}
+                  style={s.row}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/chat',
+                      params: {
+                        id: item.sessionId,
+                        title: item.title,
+                        agentId: item.agentId,
+                        name: item.agentDisplayName,
+                        runtime: item.runtimeType,
+                      },
+                    })
+                  }
+                >
+                  <Avatar id={item.agentId} />
+                  <View
+                    style={[
+                      s.grow,
+                      { gap: 4, paddingVertical: 14, borderBottomWidth: 0.5, borderColor: c.line },
+                    ]}
+                  >
+                    <View style={s.between}>
+                      <Text numberOfLines={1} style={[s.label, s.grow]}>
+                        {item.title || item.lastUserMessage || '新对话'}
+                      </Text>
+                      <Text style={[s.note, { fontSize: 12 }]}>{stamp(item.updatedAt)}</Text>
+                    </View>
+                    <Text numberOfLines={1} style={s.note}>
+                      {item.agentDisplayName || '个人助手'}
+                      {item.lastUserMessage && item.lastUserMessage !== item.title
+                        ? ' · ' + item.lastUserMessage
+                        : ''}
+                    </Text>
+                  </View>
+                </Tap>
+              ))}
+            </View>
+          ),
+      )}
+      {!filtered.length && (
+        <Empty text={search ? '已加载的对话中未找到匹配项' : '还没有对话，点击右上角开始。'} />
       )}
       {page > 0 && sessions.length === 30 && (
         <Tap disabled={loading} onPress={more} style={{ padding: 12, alignItems: 'center' }}>

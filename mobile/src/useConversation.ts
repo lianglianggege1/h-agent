@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useStore } from './store';
 import { pendingMedia, problem, type Action, type Child, type Message } from './model';
-import { fromThread, playback, receive, type Conversation } from './stream';
+import { fromThread, liveReply, playback, receive, type Conversation } from './stream';
 
 export function useConversation(
   initialId: string | undefined,
@@ -109,10 +109,14 @@ export function useConversation(
         const player = playback(signal, (batch) =>
           setConversation((current) => batch.reduce(receive, current)),
         );
+        const emit =
+          action && 'text' in action && !('operation' in action)
+            ? liveReply(action.text, player.push)
+            : player.push;
         try {
           await client.run(threadId, run, action ?? { observe: true }, signal, (event) => {
             if (event.type === 'RUN_STARTED' || event.type === 'RUN_FINISHED') submitted = true;
-            player.push(event);
+            emit(event);
           });
         } finally {
           await player.finish();

@@ -156,7 +156,7 @@ export function timeline({ messages, cards }: Conversation) {
 // Expo may deliver an entire SSE burst at once. Pace only live text, never replay history.
 function* split(event: AgentEvent): Generator<AgentEvent> {
   if (event.type === 'TEXT_MESSAGE_CONTENT' && event.delta) {
-    for (const part of event.delta.match(/[\s\S]{1,4}/gu) ?? []) yield { ...event, delta: part };
+    for (const part of event.delta.match(/[\s\S]/gu) ?? []) yield { ...event, delta: part };
     return;
   }
   if (event.type === 'ACTIVITY_DELTA' && event.patch) {
@@ -174,7 +174,7 @@ function* split(event: AgentEvent): Generator<AgentEvent> {
         continue;
       }
       let first = true;
-      for (const part of text.match(/[\s\S]{1,4}/gu) ?? []) {
+      for (const part of text.match(/[\s\S]/gu) ?? []) {
         yield {
           ...event,
           patch: [
@@ -208,11 +208,35 @@ export function playback(signal: AbortSignal, apply: (batch: AgentEvent[]) => vo
   function tick() {
     timer = undefined;
     if (signal.aborted) return cancel();
-    if (queue.length) {
-      const batch = queue.splice(0, Math.ceil(queue.length / 24));
+    if (!queue.length) {
+      if (ended) cancel();
+      return;
+    }
+    {
+      // Drain bookkeeping in one frame, but never let a final snapshot hide a text frame.
+      const batch: AgentEvent[] = [];
+      let count = 0;
+      const limit = Math.max(1, Math.ceil(queue.length / 28));
+      let textId: string | undefined;
+      for (const event of queue) {
+        const answer = event.type === 'TEXT_MESSAGE_CONTENT';
+        const patch = event.patch?.[0];
+        const reasoning =
+          event.type === 'ACTIVITY_DELTA' &&
+          (patch?.path.endsWith('/chunks/-') ||
+            (patch?.path === '/entries/-' && (patch.value as Entry)?.type === 'reasoning'));
+        if (textId && (!answer || event.messageId !== textId)) break;
+        if (answer) {
+          if (count && !textId) break;
+          textId = event.messageId;
+        }
+        batch.push(event);
+        if ((answer || reasoning) && ++count >= limit) break;
+      }
+      queue.splice(0, batch.length);
       apply(batch);
     }
-    if (queue.length) timer = setTimeout(tick, 24);
+    if (queue.length || !ended) timer = setTimeout(tick, queue.length > 20 ? 18 : 45);
     else if (ended) cancel();
   }
   signal.addEventListener('abort', cancel);
@@ -227,5 +251,24 @@ export function playback(signal: AbortSignal, apply: (batch: AgentEvent[]) => vo
       if (!timer) cancel();
       return done;
     },
+  };
+}
+
+// A synchronous assistant can commit its entire answer in a snapshot. Only pace the
+// answer following the newly submitted user message, never history or a reconnect.
+export function liveReply(text: string, emit: (event: AgentEvent) => void) {
+  let anchor: string | undefined;
+  let answered = false;
+  return (event: AgentEvent) => {
+    if (event.type === 'TEXT_MESSAGE_CONTENT' && event.delta) answered = true;
+    if (event.type === 'MESSAGES_SNAPSHOT' && event.messages && !answered) {
+      const last = event.messages.at(-1);
+      if (last?.role === 'user' && last.content?.trim() === text.trim()) anchor = last.id;
+      if (anchor && last?.role === 'assistant' && last.content && event.messages.at(-2)?.id === anchor) {
+        answered = true;
+        emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: last.id, delta: last.content });
+      }
+    }
+    emit(event);
   };
 }

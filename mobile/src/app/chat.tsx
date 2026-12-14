@@ -134,6 +134,12 @@ export default function Chat() {
   const [editing, setEditing] = useState('');
   const [orders, setOrders] = useState<{ orders: Order[]; generation: string }>();
   const { messages, cards } = chat.conversation;
+  const lastMessage = messages.at(-1);
+  const writing =
+    !!chat.runId &&
+    lastMessage?.role === 'assistant' &&
+    !!lastMessage.content &&
+    Object.values(cards).some((card) => card.content.runId === chat.runId && card.content.answerStarted);
   const lastUser = messages.filter((m) => m.role === 'user').at(-1)?.id;
   const children = new Map(chat.children.map((child) => [child.sessionId, child]));
   let latest = 0;
@@ -377,6 +383,11 @@ export default function Chat() {
               />
             ),
           )}
+          {writing && (
+            <View
+              style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.purple, marginTop: -16 }}
+            />
+          )}
           {orders && (
             <View style={s.block}>
               <Text style={s.h2}>{orders.orders.length ? '选择订单或工单' : '没有可选的订单'}</Text>
@@ -392,7 +403,7 @@ export default function Chat() {
               ))}
             </View>
           )}
-          {chat.busy && (
+          {chat.busy && !writing && (
             <View style={s.row}>
               <ActivityIndicator color={c.purple} />
               <Text style={s.note}>{chat.runId ? '助手正在处理…' : '正在同步…'}</Text>

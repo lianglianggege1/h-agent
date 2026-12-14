@@ -210,3 +210,40 @@ test('模拟器解析本机 Matrix 地址，媒体凭据只能指向配置的服
     'https://one/_matrix/client/v1/media/download/two/file-id',
   );
 });
+
+test('四个字符的短回复与最终快照同时到达时，先逐字显示再替换临时消息', async () => {
+  const trace = [];
+  let state = initial;
+  const player = playback(new AbortController().signal, (batch) => {
+    state = batch.reduce(receive, state);
+    const last = state.messages.at(-1);
+    trace.push([last.id, last.content]);
+  });
+  player.push({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'temp', delta: '你好 👋' });
+  player.push({
+    type: 'MESSAGES_SNAPSHOT',
+    messages: [user, { id: 'final', role: 'assistant', content: '你好 👋' }],
+  });
+  await player.finish();
+  assert.deepEqual(
+    trace.map((t) => t[1]),
+    ['你', '你好', '你好 ', '你好 👋', '你好 👋'],
+  );
+  assert.equal(trace.at(-1)[0], 'final');
+  assert.equal(state.messages.length, 2);
+});
+
+test('只有最终快照的回答也按增量显示，历史和已经流式返回的内容不重播', async () => {
+  const { liveReply } = await import('../src/stream.ts');
+  const events = [];
+  const push = liveReply(user.content, (e) => events.push(e));
+  const answer = { id: 'answer', role: 'assistant', content: '完成了' };
+  const done = { type: 'MESSAGES_SNAPSHOT', messages: [user, answer] };
+  push(done);
+  assert.deepEqual(events, [done]);
+  push({ type: 'MESSAGES_SNAPSHOT', messages: [user] });
+  push(done);
+  push(done);
+  assert.equal(events.filter((e) => e.type === 'TEXT_MESSAGE_CONTENT').length, 1);
+  assert.deepEqual(events.reduce(receive, initial).messages, [user, answer]);
+});
