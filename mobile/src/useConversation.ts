@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useStore } from './store';
-import { supportsCanvas, pendingMedia, problem, type Action, type Child, type Message } from './model';
+import { pendingMedia, problem, type Action, type Child, type Message } from './model';
 import { fromThread, mergeDocuments, liveReply, playback, receive, type Conversation } from './stream';
 
 export function useConversation(
@@ -197,7 +197,8 @@ export function useConversation(
     };
   }, [busy, client, id, conversation.messages]);
 
-  const documentTools = !demo && supportsCanvas(agentId);
+  const documentTools =
+    !demo && ['standard-chat', 'harness-agent', 'plan-execution-assistant'].includes(agentId);
   useEffect(() => {
     if (!client || !id || busy || !documentTools) return;
     let disposed = false;

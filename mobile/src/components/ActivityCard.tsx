@@ -12,6 +12,7 @@ import {
   type CardContent,
   type Chart,
 } from '../model';
+import { DocumentCard, type DocumentActions } from './Documents';
 import { ChartPlot } from './ChartPlot';
 import { ProposalControls } from './ProposalControls';
 import { OrderCard } from './OrderCard';
@@ -194,7 +195,7 @@ export function ActivityCard({
   card: Activity;
   root?: string;
   sync: () => void;
-  documents?: () => void;
+  documents?: DocumentActions;
   live: boolean;
   latest: boolean;
   submit?: (text: string) => void;
@@ -261,21 +262,7 @@ export function ActivityCard({
     );
   if (chart) return <ChartCard chart={chart} />;
   if (proposal) return <ProposalCard proposal={proposal} />;
-  if (task)
-    return (
-      <View style={[s.card, { padding: 14, gap: 6 }]}>
-        <Text style={s.label}>{task.fileName}</Text>
-
-        <Text style={s.note}>
-          {status(task.status || '')} · {task.detail}
-        </Text>
-        {documents && (
-          <Tap onPress={documents}>
-            <Text style={s.link}>查看文档任务与画布</Text>
-          </Tap>
-        )}
-      </View>
-    );
+  if (task) return <DocumentCard task={task} actions={documents} sync={sync} />;
   return null;
 }
 

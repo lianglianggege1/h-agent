@@ -23,14 +23,14 @@ import {
   Plus,
   RefreshCw,
   Ellipsis,
-  FilePenLine,
   Square,
   X,
 } from 'lucide-react-native';
 import * as Picker from 'expo-image-picker';
 import { getDocumentAsync } from 'expo-document-picker';
 import { ChatMenu } from '../components/ChatMenu';
-import { Documents } from '../components/Documents';
+import { DocumentEditor } from '../components/Documents';
+import type { DocumentQuote, EditorSelection } from '../document';
 import { Answer } from '../components/Answer';
 import { Resource } from '../components/Resource';
 import { MediaPreview } from '../components/MediaPreview';
@@ -136,7 +136,6 @@ export default function Chat() {
     summary?: string;
     root?: string;
     retry?: string;
-    canvas?: string;
   }>();
   const { id, title, mode } = params;
   const { demo, client, sessions, account } = useStore();
@@ -173,15 +172,12 @@ export default function Chat() {
   const current = sessions.find((row) => row.sessionId === chat.id) ?? history;
   const dismissDocs = useRef<(() => void) | null>(null);
   const [menu, setMenu] = useState(false);
-  const [docs, setDocs] = useState<'directory' | 'chat' | null>(
-    params.canvas === 'open' && id && chat.documentTools ? 'directory' : null,
-  );
-  const [quote, setQuote] = useState('');
+  const [document, setDocument] = useState<EditorSelection>();
+  const [quote, setQuote] = useState<DocumentQuote>();
   const [draft, setDraft] = useState('');
   const [localPreview, setLocalPreview] = useState<{ uri: string; name: string; mimeType?: string }>();
   const [files, setFiles] = useState<Attachment[]>([]);
   const [editing, setEditing] = useState('');
-  const showCanvas = mode !== 'child' && chat.documentTools && !editing;
   const [orderRefs, setOrderRefs] = useState<string[]>([]);
   const [searchOrder, setSearchOrder] = useState('');
   const [orders, setOrders] = useState<{ orders: Order[]; generation: string }>();
@@ -268,7 +264,7 @@ export default function Chat() {
   function send() {
     const text =
       (draft.trim() || (files.length ? '请帮我分析附件' : '')) +
-      (quote ? '\n\n画布选区：\n' + quote : '') +
+      (quote ? `\n\n引用《${quote.fileName}》第 ${quote.page} 页 · 编辑稿 v${quote.revision}\n${quote.fragment}` : '') +
       orderRefs.map((v) => '\n\n' + v).join('');
     if (!text || chat.busy) return;
     if (text.length > 4000) {
@@ -279,7 +275,7 @@ export default function Chat() {
     setTools(false);
     setDraft('');
     setFiles([]);
-    setQuote('');
+    setQuote(undefined);
     setOrderRefs([]);
     setOrders(undefined);
     setEditing('');
@@ -314,7 +310,7 @@ export default function Chat() {
         >
           <Tap
             label="返回"
-            style={[s.circle, showCanvas && { marginRight: 44 }]}
+            style={s.circle}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           >
             <ChevronLeft size={26} color={c.ink} />
@@ -335,23 +331,9 @@ export default function Chat() {
             {demo && <Text style={s.note}>本地体验</Text>}
           </View>
           {mode !== 'child' ? (
-            <View style={[s.row, { gap: 0 }]}>
-              {showCanvas && (
-                <Tap
-                  label="文档画布"
-                  style={s.circle}
-                  disabled={!chat.id && chat.busy}
-                  onPress={async () => {
-                    if (chat.id || (await chat.prepare())) setDocs('chat');
-                  }}
-                >
-                  <FilePenLine size={20} color={c.purple} />
-                </Tap>
-              )}
-              <Tap label="会话菜单" style={s.circle} onPress={() => setMenu(true)}>
-                <Ellipsis size={24} color={c.ink} />
-              </Tap>
-            </View>
+            <Tap label="会话菜单" style={s.circle} onPress={() => setMenu(true)}>
+              <Ellipsis size={24} color={c.ink} />
+            </Tap>
           ) : (
             <Tap
               label="同步会话"
@@ -377,18 +359,14 @@ export default function Chat() {
             }}
           />
         )}
-        {docs && chat.id && (
+        {document && chat.id && (
           <Modal animationType="slide" onRequestClose={() => dismissDocs.current?.()}>
-            <Documents
+            <DocumentEditor
+              selection={document}
               dismissRef={dismissDocs}
               id={chat.id}
               close={(value) => {
-                setDocs(null);
-                if (docs === 'directory' && !value) {
-                  if (router.canGoBack()) router.back();
-                  else router.replace('/canvases');
-                  return;
-                }
+                setDocument(undefined);
                 if (value) setQuote(value);
                 chat.syncIfIdle();
               }}
@@ -503,7 +481,11 @@ export default function Chat() {
                 card={item}
                 root={params.root || chat.id}
                 sync={chat.syncIfIdle}
-                documents={chat.documentTools && !editing && chat.id ? () => setDocs('chat') : undefined}
+                documents={
+                  chat.documentTools && mode !== 'child' && !editing && chat.id
+                    ? { sessionId: chat.id, open: setDocument }
+                    : undefined
+                }
                 live={chat.busy}
                 latest={latest === item.content.plan?.version}
                 reference={reference}
@@ -658,11 +640,12 @@ export default function Chat() {
             </ScrollView>
           )}
           {!!quote && (
-            <View style={s.between}>
-              <Text numberOfLines={1} style={[s.note, s.grow]}>
-                画布引用 · {quote}
-              </Text>
-              <Tap onPress={() => setQuote('')}>
+            <View style={[s.between, { backgroundColor: c.base, padding: 10, borderRadius: 12 }]}>
+              <View style={[s.grow, { borderLeftWidth: 3, borderColor: c.purple, paddingLeft: 9 }]}>
+                <Text numberOfLines={1} style={s.note}>{quote.fileName} · 第 {quote.page} 页</Text>
+                <Text numberOfLines={2} style={[s.note, { color: c.ink }]}>{quote.fragment}</Text>
+              </View>
+              <Tap onPress={() => setQuote(undefined)}>
                 <Text style={s.link}>移除</Text>
               </Tap>
             </View>

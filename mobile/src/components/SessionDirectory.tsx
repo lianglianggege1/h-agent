@@ -1,16 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import {
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  FilePenLine,
-  Plus,
-  SquarePen,
-  TextQuote,
-  Trash2,
-  UsersRound,
-} from 'lucide-react-native';
+import { BookOpen, SquarePen, TextQuote, Trash2, UsersRound } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useStore } from '../store';
 import { problem, sessionGroups, stamp, type Session } from '../model';
@@ -24,7 +14,6 @@ function Shortcuts() {
   const [section, setSection] = useState<Section>();
   const actions = [
     ['团队聊天', UsersRound, c.purple, c.pale, () => router.push('/team')],
-    ['文档画布', FilePenLine, '#3667CB', '#E9F0FF', () => router.push('/canvases')],
     ['知识库', BookOpen, c.mint, '#DFF7EF', () => setSection('知识库')],
     ['提示词', TextQuote, '#AE641A', '#FFF1DD', () => setSection('提示词管理')],
   ] as const;
@@ -54,14 +43,14 @@ function Shortcuts() {
   );
 }
 
-export function SessionDirectory({ canvas = false }: { canvas?: boolean }) {
+export function SessionDirectory() {
   const { sessions, client, demo, refresh } = useStore();
   const [search, setSearch] = useState('');
   const [older, setOlder] = useState<Session[]>([]);
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState<string>();
   const [managing, setManaging] = useState(false);
-  const groups = sessionGroups(sessions, older, search, canvas);
+  const groups = sessionGroups(sessions, older, search);
   function resetPages() {
     setOlder([]);
     setPage(1);
@@ -77,14 +66,9 @@ export function SessionDirectory({ canvas = false }: { canvas?: boolean }) {
       setPending(undefined);
     }
   }
-  function open(row?: Session) {
-    if (!row && !canvas) return router.push('/chat');
-    void run(row?.sessionId ?? 'new', async () => {
-      const item = !row
-        ? await client!.create('standard-chat')
-        : demo
-          ? row
-          : (await client!.activate(row.sessionId)).session;
+  function open(row: Session) {
+    void run(row.sessionId, async () => {
+      const item = demo ? row : (await client!.activate(row.sessionId)).session;
       router.push({
         pathname: '/chat',
         params: {
@@ -94,7 +78,6 @@ export function SessionDirectory({ canvas = false }: { canvas?: boolean }) {
           name: item.agentDisplayName,
           runtime: item.runtimeType,
           promptId: item.promptId?.toString(),
-          canvas: canvas ? 'open' : undefined,
         },
       });
     });
@@ -121,40 +104,23 @@ export function SessionDirectory({ canvas = false }: { canvas?: boolean }) {
   return (
     <Page directory onRefresh={resetPages}>
       <View style={s.between}>
-        <View style={[s.row, { gap: 4 }]}>
-          {canvas && (
-            <Tap
-              label="返回对话"
-              style={[s.circle, { marginLeft: -12 }]}
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/chats'))}
-            >
-              <ChevronLeft size={25} color={c.ink} />
-            </Tap>
-          )}
-          <Text style={s.title}>{canvas ? '文档画布' : '对话'}</Text>
-        </View>
-        <Tap disabled={!!pending} style={[s.row, { gap: 6, minHeight: 44 }]} onPress={() => open()}>
-          {pending === 'new' ? (
-            <ActivityIndicator color={c.purple} />
-          ) : canvas ? (
-            <Plus size={19} color={c.purple} />
-          ) : (
-            <SquarePen color={c.purple} size={19} />
-          )}
-          <Text style={s.link}>{canvas ? '新建画布' : '新对话'}</Text>
+        <Text style={s.title}>对话</Text>
+        <Tap
+          disabled={!!pending}
+          style={[s.row, { gap: 6, minHeight: 44 }]}
+          onPress={() => router.push('/chat')}
+        >
+          <SquarePen color={c.purple} size={19} />
+          <Text style={s.link}>新对话</Text>
         </Tap>
       </View>
       <SearchBar value={search} onChange={setSearch} placeholder="搜索对话或助手" />
-      {canvas ? (
-        <Text style={s.note}>选择对话，打开对应的画布和文档处理任务。</Text>
-      ) : (
-        !search.trim() && <Shortcuts />
-      )}
+      {!search.trim() && <Shortcuts />}
       {groups.map(({ label, rows }, index) => (
         <View key={label}>
           <View style={[s.between, { minHeight: 36 }]}>
             <Text style={[s.note, { fontWeight: '600' }]}>{label}</Text>
-            {!canvas && !demo && index === 0 && (
+            {!demo && index === 0 && (
               <Tap
                 style={{ paddingVertical: 10, paddingLeft: 20 }}
                 onPress={() => setManaging(!managing)}
@@ -195,7 +161,7 @@ export function SessionDirectory({ canvas = false }: { canvas?: boolean }) {
                     <Text numberOfLines={1} style={[s.label, s.grow]}>
                       {item.title || item.lastUserMessage || '新对话'}
                     </Text>
-                    {!managing && !canvas && (
+                    {!managing && (
                       <Text style={[s.note, { fontSize: 12 }]}>{stamp(item.updatedAt)}</Text>
                     )}
                   </View>
@@ -210,24 +176,14 @@ export function SessionDirectory({ canvas = false }: { canvas?: boolean }) {
                   <ActivityIndicator color={c.purple} />
                 ) : managing ? (
                   <Trash2 size={18} color={c.red} />
-                ) : (
-                  canvas && <ChevronRight size={17} color={c.muted} />
-                )}
+                ) : null}
               </View>
             </Tap>
           ))}
         </View>
       ))}
       {!groups.length && (
-        <Empty
-          text={
-            search
-              ? '已加载的对话中未找到匹配项'
-              : canvas
-                ? '暂无可打开的对话，点击右上角新建画布。'
-                : '还没有对话，点击右上角开始。'
-          }
-        />
+        <Empty text={search ? '已加载的对话中未找到匹配项' : '还没有对话，点击右上角开始。'} />
       )}
       {page > 0 && sessions.length === 30 && (
         <Tap

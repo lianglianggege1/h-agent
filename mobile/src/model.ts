@@ -58,6 +58,7 @@ export type Decision = { blockId: string; action: 'CORRECT' | 'ACCEPT'; text?: s
 export type DocTask = {
   resourceId?: string;
   anchorMessageId?: string;
+  startPage?: number;
   outputResourceId?: string;
   taskId: string;
   revision: number;
@@ -137,6 +138,7 @@ const states: Record<string, string> = {
   VERIFICATION_FAILED: '待复核',
   CONFIRMED: '已确认',
   GOOD: '已解析',
+  VERIFIED: '已复核',
   RECOGNIZED: '已识别',
   GENERATED: '已交付',
   COMPLETED: '已完成',
@@ -362,15 +364,10 @@ export function pendingMedia(message: Message) {
   );
 }
 
-export function supportsCanvas(agentId = 'standard-chat') {
-  return ['standard-chat', 'harness-agent', 'plan-execution-assistant'].includes(agentId);
-}
-
 export function sessionGroups(
   recent: Session[],
   older: Session[],
   search: string,
-  canvas: boolean,
   now = new Date(),
 ) {
   const today = new Date(now);
@@ -386,7 +383,6 @@ export function sessionGroups(
   for (const row of [...unique.values()].sort(
     (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
   )) {
-    if (canvas && !supportsCanvas(row.agentId)) continue;
     if (
       query &&
       ![row.title, row.agentDisplayName, row.lastUserMessage]

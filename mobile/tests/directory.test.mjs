@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionGroups, supportsCanvas } from '../src/model.ts';
+import { sessionGroups } from '../src/model.ts';
 
 const now = new Date(2026, 11, 15, 15);
 function session(sessionId, day, agentId = 'standard-chat') {
@@ -19,7 +19,6 @@ test('directory merges pages using the latest first-page data and local day boun
     [updated, session('b', 9)],
     [session('a', 8), session('c', 8), session('d', 14)],
     '',
-    false,
     now,
   );
   assert.deepEqual(
@@ -33,16 +32,12 @@ test('directory merges pages using the latest first-page data and local day boun
   assert.equal(groups[0].rows[0].title, updated.title);
 });
 
-test('canvas picker filters by the same capabilities as chat and searches older sessions', () => {
+test('directory searches older sessions and assistants', () => {
   const agent = session('普通会话', 15, 'car-rental-assistant');
   const doc = {
     ...session('项目计划', 8, 'plan-execution-assistant'),
     lastUserMessage: '整理 Word 文档',
   };
-  assert.equal(supportsCanvas('harness-agent'), true);
-  assert.equal(supportsCanvas('standard-chat'), true);
-  assert.equal(supportsCanvas(agent.agentId), false);
-  assert.deepEqual(sessionGroups([agent], [doc], ' word ', true, now)[0].rows, [doc]);
-  assert.deepEqual(sessionGroups([agent], [], '', true, now), []);
-  assert.equal(sessionGroups([agent], [], '通用助手', false, now)[0].rows[0], agent);
+  assert.deepEqual(sessionGroups([agent], [doc], ' word ', now)[0].rows, [doc]);
+  assert.equal(sessionGroups([agent], [], '通用助手', now)[0].rows[0], agent);
 });

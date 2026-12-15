@@ -110,8 +110,12 @@ export function mergeDocuments(state: Conversation, tasks: DocTask[]): Conversat
     Object.entries(state.cards).filter(([, card]) => card.activityType !== 'h-agent.document'),
   );
   for (const task of tasks) {
+    // Older OCR records may only identify the attachment. Never attach them to an unrelated turn.
+    const anchorMessageId = task.anchorMessageId ?? (task.resourceId
+      ? state.messages.find(m => m.role === 'user' && m.resources?.some(r => r.id === task.resourceId))?.id
+      : undefined);
     if (
-      !task.anchorMessageId ||
+      !anchorMessageId ||
       task.status === 'SUPERSEDED' ||
       (task.kind === 'GENERATE' &&
         task.status === 'COMPLETED' &&
@@ -123,7 +127,7 @@ export function mergeDocuments(state: Conversation, tasks: DocTask[]): Conversat
     cards[id] = {
       id,
       activityType: 'h-agent.document',
-      content: { task, anchorMessageId: task.anchorMessageId, anchorPlacement: 'AFTER' },
+      content: { task, anchorMessageId, anchorPlacement: 'AFTER' },
     };
   }
   return { ...state, cards };
