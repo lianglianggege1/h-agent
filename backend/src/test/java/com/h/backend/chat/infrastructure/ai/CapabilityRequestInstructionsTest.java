@@ -6,6 +6,9 @@ import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -53,5 +56,36 @@ class CapabilityRequestInstructionsTest {
     void requestsWithNoToolsDoNotAdvertiseCapabilities() {
         var request = ChatRequest.builder().messages(List.of(UserMessage.from("hello"))).build();
         assertThat(CapabilityRequestInstructions.apply(request)).isSameAs(request);
+    }
+
+    @Test
+    void removesOnlyStrayResultsFromAnOtherwiseCompleteToolExchange() {
+        var video = call("video");
+        var shell = call("old-shell");
+        var ai = AiMessage.from(video);
+        var result = ToolExecutionResultMessage.from(video, "done");
+        var orphan = ToolExecutionResultMessage.from(shell, "stale");
+        var user = UserMessage.from("用这张照片生成视频");
+        var request = ChatRequest.builder().messages(ai, result, orphan, user).build();
+
+        assertThat(CapabilityRequestInstructions.apply(request).messages()).containsExactly(ai, result, user);
+        assertThat(request.messages()).containsExactly(ai, result, orphan, user);
+    }
+
+    @Test
+    void keepsCompleteParallelCallsAndSkipsBrokenHistoryWithoutLosingNewTurns() {
+        var a = call("a");
+        var b = call("b");
+        var ai = AiMessage.from(List.of(a, b));
+        var first = ToolExecutionResultMessage.from(a, "1");
+        var second = ToolExecutionResultMessage.from(b, "2");
+        var user = UserMessage.from("继续");
+        var request = ChatRequest.builder().messages(first, ai, first, user, ai, second, second, first).build();
+
+        assertThat(CapabilityRequestInstructions.apply(request).messages()).containsExactly(user, ai, second, first);
+    }
+
+    private ToolExecutionRequest call(String id) {
+        return ToolExecutionRequest.builder().id(id).name("tool").arguments("{}").build();
     }
 }
