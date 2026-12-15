@@ -361,3 +361,42 @@ export function pendingMedia(message: Message) {
     !message.resources?.some((r) => r.type?.toUpperCase() === message.messageType)
   );
 }
+
+export function supportsCanvas(agentId = 'standard-chat') {
+  return ['standard-chat', 'harness-agent', 'plan-execution-assistant'].includes(agentId);
+}
+
+export function sessionGroups(
+  recent: Session[],
+  older: Session[],
+  search: string,
+  canvas: boolean,
+  now = new Date(),
+) {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const week = new Date(today);
+  week.setDate(week.getDate() - 6);
+  const query = search.trim().toLowerCase();
+  const groups = ['今天', '过去一周', '更早'].map((label) => ({
+    label,
+    rows: [] as Session[],
+  }));
+  const unique = new Map([...older, ...recent].map((row) => [row.sessionId, row]));
+  for (const row of [...unique.values()].sort(
+    (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+  )) {
+    if (canvas && !supportsCanvas(row.agentId)) continue;
+    if (
+      query &&
+      ![row.title, row.agentDisplayName, row.lastUserMessage]
+        .join(' ')
+        .toLowerCase()
+        .includes(query)
+    )
+      continue;
+    const date = new Date(row.updatedAt);
+    groups[date >= today ? 0 : date >= week ? 1 : 2].rows.push(row);
+  }
+  return groups.filter((group) => group.rows.length);
+}

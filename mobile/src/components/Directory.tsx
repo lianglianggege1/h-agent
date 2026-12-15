@@ -1,7 +1,6 @@
-import { TextInput, View, Text } from 'react-native';
+import { TextInput, View } from 'react-native';
 import {
   Search,
-  UsersRound,
   Network,
   Car,
   BookOpen,
@@ -15,11 +14,9 @@ import {
   Compass,
   MessageCircle,
   Globe,
-  ChevronRight,
   type LucideIcon,
 } from 'lucide-react-native';
-import { router } from 'expo-router';
-import { s, c, Tap } from './ui';
+import { s, c } from './ui';
 
 const icons: Record<string, [LucideIcon, string, string]> = {
   personal: [Sparkles, '#6843CF', '#EEE8FF'],
@@ -78,19 +75,5 @@ export function SearchBar({
         autoCorrect={false}
       />
     </View>
-  );
-}
-export function TeamRow() {
-  return (
-    <Tap onPress={() => router.push('/team')} style={[s.row, { paddingVertical: 10 }]}>
-      <View style={[s.circle, { backgroundColor: c.purple, borderRadius: 16, width: 46, height: 46 }]}>
-        <UsersRound size={23} color="white" />
-      </View>
-      <View style={[s.grow, { gap: 3 }]}>
-        <Text style={s.label}>团队聊天</Text>
-        <Text style={s.note}>群聊与成员私聊</Text>
-      </View>
-      <ChevronRight size={17} color={c.muted} />
-    </Tap>
   );
 }

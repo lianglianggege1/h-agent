@@ -7,6 +7,7 @@ export function demoClient(): Client {
     (title, i) => ({
       title,
       sessionId: String(i),
+      agentId: i === 1 ? 'harness-agent' : 'standard-chat',
       agentDisplayName: i === 1 ? '协作助手' : '通用助手',
       updatedAt: date(16 + 54 * i),
     }),

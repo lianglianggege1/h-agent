@@ -22,7 +22,8 @@ import {
   Pause,
   Plus,
   RefreshCw,
-  Menu,
+  Ellipsis,
+  FilePenLine,
   Square,
   X,
 } from 'lucide-react-native';
@@ -135,6 +136,7 @@ export default function Chat() {
     summary?: string;
     root?: string;
     retry?: string;
+    canvas?: string;
   }>();
   const { id, title, mode } = params;
   const { demo, client, sessions, account } = useStore();
@@ -171,12 +173,15 @@ export default function Chat() {
   const current = sessions.find((row) => row.sessionId === chat.id) ?? history;
   const dismissDocs = useRef<(() => void) | null>(null);
   const [menu, setMenu] = useState(false);
-  const [docs, setDocs] = useState(false);
+  const [docs, setDocs] = useState<'directory' | 'chat' | null>(
+    params.canvas === 'open' && id && chat.documentTools ? 'directory' : null,
+  );
   const [quote, setQuote] = useState('');
   const [draft, setDraft] = useState('');
   const [localPreview, setLocalPreview] = useState<{ uri: string; name: string; mimeType?: string }>();
   const [files, setFiles] = useState<Attachment[]>([]);
   const [editing, setEditing] = useState('');
+  const showCanvas = mode !== 'child' && chat.documentTools && !editing;
   const [orderRefs, setOrderRefs] = useState<string[]>([]);
   const [searchOrder, setSearchOrder] = useState('');
   const [orders, setOrders] = useState<{ orders: Order[]; generation: string }>();
@@ -309,7 +314,7 @@ export default function Chat() {
         >
           <Tap
             label="返回"
-            style={s.circle}
+            style={[s.circle, showCanvas && { marginRight: 44 }]}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           >
             <ChevronLeft size={26} color={c.ink} />
@@ -330,9 +335,23 @@ export default function Chat() {
             {demo && <Text style={s.note}>本地体验</Text>}
           </View>
           {mode !== 'child' ? (
-            <Tap label="会话菜单" style={s.circle} onPress={() => setMenu(true)}>
-              <Menu size={20} color={c.ink} />
-            </Tap>
+            <View style={[s.row, { gap: 0 }]}>
+              {showCanvas && (
+                <Tap
+                  label="文档画布"
+                  style={s.circle}
+                  disabled={!chat.id && chat.busy}
+                  onPress={async () => {
+                    if (chat.id || (await chat.prepare())) setDocs('chat');
+                  }}
+                >
+                  <FilePenLine size={20} color={c.purple} />
+                </Tap>
+              )}
+              <Tap label="会话菜单" style={s.circle} onPress={() => setMenu(true)}>
+                <Ellipsis size={24} color={c.ink} />
+              </Tap>
+            </View>
           ) : (
             <Tap
               label="同步会话"
@@ -344,40 +363,36 @@ export default function Chat() {
             </Tap>
           )}
         </View>
-        {(menu || docs) && (
-          <Modal
-            animationType="slide"
-            onRequestClose={() => (docs ? dismissDocs.current?.() : setMenu(false))}
-          >
-            {menu && (
-              <ChatMenu
-                sync={chat.id && !chat.busy ? chat.syncIfIdle : undefined}
-                dirty={!!(draft || editing || quote || orderRefs.length || files.length)}
-                id={chat.id}
-                agentId={agentId}
-                promptId={current?.promptId ?? Number(params.promptId)}
-                close={() => setMenu(false)}
-                onDocuments={
-                  chat.documentTools && !editing
-                    ? async () => {
-                        if (chat.id || (await chat.prepare())) setDocs(true);
-                        setMenu(false);
-                      }
-                    : undefined
+        {menu && (
+          <ChatMenu
+            close={() => setMenu(false)}
+            current={{
+              title: current?.title || title || '',
+              name,
+              agentId,
+              runtime: params.runtime || current?.runtimeType,
+              promptId: current?.promptId ?? (params.promptId ? Number(params.promptId) : undefined),
+              dirty: !!(draft || editing || quote || orderRefs.length || files.length),
+              sync: chat.id && !chat.busy ? chat.syncIfIdle : undefined,
+            }}
+          />
+        )}
+        {docs && chat.id && (
+          <Modal animationType="slide" onRequestClose={() => dismissDocs.current?.()}>
+            <Documents
+              dismissRef={dismissDocs}
+              id={chat.id}
+              close={(value) => {
+                setDocs(null);
+                if (docs === 'directory' && !value) {
+                  if (router.canGoBack()) router.back();
+                  else router.replace('/canvases');
+                  return;
                 }
-              />
-            )}
-            {docs && chat.id && (
-              <Documents
-                dismissRef={dismissDocs}
-                id={chat.id}
-                close={(value) => {
-                  setDocs(false);
-                  if (value) setQuote(value);
-                  chat.syncIfIdle();
-                }}
-              />
-            )}
+                if (value) setQuote(value);
+                chat.syncIfIdle();
+              }}
+            />
           </Modal>
         )}
         {Array.from(children.values()).some(
@@ -488,7 +503,7 @@ export default function Chat() {
                 card={item}
                 root={params.root || chat.id}
                 sync={chat.syncIfIdle}
-                documents={chat.documentTools && !editing && chat.id ? () => setDocs(true) : undefined}
+                documents={chat.documentTools && !editing && chat.id ? () => setDocs('chat') : undefined}
                 live={chat.busy}
                 latest={latest === item.content.plan?.version}
                 reference={reference}

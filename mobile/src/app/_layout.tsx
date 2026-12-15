@@ -12,6 +12,7 @@ function Root() {
       <Stack.Protected guard={!!account}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="chat" />
+        <Stack.Screen name="canvases" />
         <Stack.Screen name="team" />
       </Stack.Protected>
       <Stack.Protected guard={!account}>

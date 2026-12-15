@@ -1,230 +1,211 @@
-import { useEffect, useState } from 'react';
-import { Alert, Text, View, ScrollView } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Modal, View, Text, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Trash2 } from 'lucide-react-native';
+import {
+  BookOpen,
+  ChevronRight,
+  MessagesSquare,
+  Network,
+  RefreshCw,
+  SquarePen,
+  TextQuote,
+  X,
+} from 'lucide-react-native';
 import { useStore } from '../store';
-import { problem, type Session, type Prompt } from '../model';
 import { s, c, Tap } from './ui';
 import { ChatSettings, type Section } from './ChatSettings';
 import { Avatar } from './Directory';
 
-export function ChatMenu({
-  id,
-  agentId,
-  sync,
-  dirty,
-  promptId,
-  close,
-  onDocuments,
-}: {
-  id?: string;
+type Current = {
   agentId: string;
-  sync?: () => void;
-  dirty: boolean;
+  title: string;
+  runtime?: string;
+  name: string;
   promptId?: number | null;
-  close: () => void;
-  onDocuments?: () => void;
-}) {
-  const standard = agentId === 'standard-chat';
-  const [section, setSection] = useState<Section>();
-  const { client, sessions, refresh, demo } = useStore();
-  const [prompts, setPrompts] = useState<Prompt[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [older, setOlder] = useState<Session[]>([]);
-  const [page, setPage] = useState(1);
-  const [more, setMore] = useState(sessions.length >= 30);
-  useEffect(() => {
-    if (standard)
-      void client
-        ?.prompts()
-        .then(setPrompts)
-        .catch((e) => Alert.alert('无法加载提示词', problem(e)));
-  }, [client, standard]);
-  async function run(fn: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await fn();
-    } catch (e) {
-      Alert.alert('操作失败', problem(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  function switchChat(fn: () => Promise<void>) {
-    if (!dirty) return void run(fn);
-    Alert.alert('切换会话？', '当前未发送的草稿和附件选择将丢失。', [
-      { text: '取消', style: 'cancel' },
-      { text: '切换', onPress: () => void run(fn) },
+  dirty: boolean;
+  sync?: () => void;
+};
+
+export function ChatMenu({
+  close,
+  ...props
+}: { close: () => void } & ({ current: Current } | { section: Section })) {
+  const { demo } = useStore();
+  const [section, setSection] = useState<Section | undefined>(
+    'section' in props ? props.section : undefined,
+  );
+  const current = 'current' in props ? props.current : undefined;
+  const dismiss = useRef<() => void>(null);
+  function leave(open: () => void) {
+    const go = () => {
+      close();
+      open();
+    };
+    if (!current?.dirty) return go();
+    Alert.alert('离开当前对话？', '未发送的草稿和附件选择将丢失。', [
+      { text: '继续编辑', style: 'cancel' },
+      { text: '离开', onPress: go },
     ]);
   }
-  function open(row: Session) {
-    close();
-    router.replace({
-      pathname: '/chat',
-      params: {
-        id: row.sessionId,
-        title: row.title,
-        agentId: row.agentId,
-        name: row.agentDisplayName,
-        runtime: row.runtimeType,
-        promptId: row.promptId?.toString(),
-      },
-    });
-  }
-  function remove(row: Session) {
-    Alert.alert('永久删除会话？', '「' + row.title + '」的消息和附件将一并删除，无法恢复。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '永久删除',
-        style: 'destructive',
-        onPress: () =>
-          run(async () => {
-            await client!.deleteSession(row.sessionId);
-            close();
-            if (row.sessionId === id) router.replace('/chats');
-            await refresh();
-          }),
-      },
-    ]);
-  }
+  const links =
+    current?.agentId === 'standard-chat'
+      ? ([
+          ['知识库', BookOpen],
+          ['提示词管理', TextQuote],
+        ] as const)
+      : ([['助手拓扑', Network]] as const);
+
   return (
-    <SafeAreaView style={[s.grow, { paddingHorizontal: 20 }]}>
+    <Modal
+      transparent
+      animationType="fade"
+      onRequestClose={() => (section ? dismiss.current?.() : close())}
+    >
       {section ? (
-        <ChatSettings
-          section={section}
-          back={() => setSection(undefined)}
-          agentId={agentId}
-          prompts={prompts}
-          update={setPrompts}
-        />
+        <SafeAreaView style={[s.grow, { backgroundColor: 'white', paddingHorizontal: 19 }]}>
+          <ChatSettings
+            section={section}
+            agentId={current?.agentId ?? 'standard-chat'}
+            promptId={current?.promptId}
+            dismissRef={dismiss}
+            back={() => (current ? setSection(undefined) : close())}
+            start={(prompt) =>
+              leave(() => {
+                const target = {
+                  pathname: '/chat' as const,
+                  params: {
+                    name: prompt.name,
+                    agentId: 'standard-chat',
+                    promptId: String(prompt.id),
+                  },
+                };
+                if (current) router.replace(target);
+                else router.push(target);
+              })
+            }
+          />
+        </SafeAreaView>
       ) : (
-        <>
-          <View style={[s.between, { paddingVertical: 16 }]}>
-            <Tap disabled={busy} onPress={close}>
-              <Text style={s.link}>关闭</Text>
+        current && (
+          <View
+            style={[
+              s.grow,
+              {
+                backgroundColor: 'rgba(19,23,47,0.32)',
+                justifyContent: 'flex-end',
+              },
+            ]}
+          >
+            <Tap label="收起菜单" onPress={close} style={s.grow}>
+              <View />
             </Tap>
-            <Text style={s.label}>对话</Text>
-            <Tap
-              disabled={busy}
-              onPress={() => {
-                close();
-                router.push('/agents');
+            <SafeAreaView
+              edges={['bottom', 'left', 'right']}
+              style={{
+                backgroundColor: 'white',
+                borderTopLeftRadius: 26,
+                borderTopRightRadius: 26,
+                maxHeight: '85%',
               }}
             >
-              <Text style={s.link}>新会话</Text>
-            </Tap>
-          </View>
-          <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 32 }}>
-            {onDocuments && (
-              <Tap disabled={busy} style={[s.card, { padding: 18 }]} onPress={onDocuments}>
-                <Text style={s.link}>文档画布与处理任务</Text>
-                <Text style={s.note}>编辑、引用选区、审校和导出 Word</Text>
-              </Tap>
-            )}
-            <View style={s.between}>
-              <Tap
-                disabled={!sync || busy}
-                onPress={() => {
-                  close();
-                  sync?.();
+              <ScrollView
+                contentContainerStyle={{
+                  paddingHorizontal: 21,
+                  paddingTop: 20,
+                  paddingBottom: 16,
                 }}
-                style={{ paddingVertical: 12 }}
               >
-                <Text style={s.link}>同步会话</Text>
-              </Tap>
-              {!demo &&
-                (standard ? (['知识库', '提示词管理'] as const) : (['助手拓扑'] as const)).map(
-                  (label) => (
-                    <Tap
-                      key={label}
-                      disabled={busy}
-                      style={{ paddingVertical: 12 }}
-                      onPress={() => setSection(label)}
-                    >
-                      <Text style={s.link}>{label}</Text>
-                    </Tap>
-                  ),
-                )}
-            </View>
-            {standard && prompts.length > 0 && (
-              <>
-                <Text style={s.note}>切换提示词会新建会话</Text>
-                {prompts.map((p) => (
-                  <Tap
-                    key={p.id}
-                    disabled={busy}
-                    style={[s.between, { minHeight: 40 }]}
-                    onPress={() =>
-                      switchChat(async () => {
-                        open(await client!.create('standard-chat', p.id, undefined, id));
-                      })
-                    }
-                  >
-                    <Text style={s.label}>{p.name}</Text>
-                    <Text style={s.link}>{promptId === p.id ? '当前' : p.isDefault ? '默认' : ''}</Text>
-                  </Tap>
-                ))}
-              </>
-            )}
-            <Text style={s.note}>历史会话</Text>
-            {Array.from(
-              new Map([...sessions, ...older].map((row) => [row.sessionId, row])).values(),
-            ).map((row) => (
-              <View key={row.sessionId} style={[s.row, { gap: 8 }]}>
-                <Tap
-                  disabled={busy}
-                  style={[s.row, s.grow, { gap: 12 }]}
-                  onPress={() =>
-                    row.sessionId === id
-                      ? close()
-                      : switchChat(async () =>
-                          open(demo ? row : (await client!.activate(row.sessionId, id)).session),
-                        )
-                  }
-                >
-                  <Avatar id={row.agentId} />
+                <View style={s.row}>
+                  <Avatar id={current.agentId} />
                   <View style={s.grow}>
-                    <Text numberOfLines={1} style={s.label}>
-                      {row.title}
+                    <Text style={s.label} numberOfLines={1}>
+                      {current.title || '新对话'}
                     </Text>
-                    <Text style={s.note}>
-                      {row.agentDisplayName}
-                      {row.sessionId === id ? ' · 当前' : ''}
+                    <Text style={s.note} numberOfLines={1}>
+                      {current.name}
                     </Text>
                   </View>
-                </Tap>
-                {!demo && (
-                  <Tap
-                    disabled={busy}
-                    label={'删除' + row.title}
-                    style={s.circle}
-                    onPress={() => remove(row)}
-                  >
-                    <Trash2 color={c.muted} size={17} />
+                  <Tap label="关闭" style={[s.circle, { backgroundColor: c.base }]} onPress={close}>
+                    <X size={19} color={c.muted} />
                   </Tap>
-                )}
-              </View>
-            ))}
-            {more && (
-              <Tap
-                disabled={busy}
-                onPress={() =>
-                  run(async () => {
-                    const rows = await client!.history(page);
-                    setOlder([...older, ...rows]);
-                    setMore(rows.length === 30);
-                    setPage(page + 1);
-                  })
-                }
-              >
-                <Text style={s.link}>加载更多</Text>
-              </Tap>
-            )}
-          </ScrollView>
-        </>
+                </View>
+                <View style={[s.row, { paddingVertical: 18, gap: 9 }]}>
+                  {(
+                    [
+                      ['全部对话', MessagesSquare, () => leave(() => router.dismissTo('/chats'))],
+                      [
+                        '新对话',
+                        SquarePen,
+                        () =>
+                          leave(() =>
+                            router.replace({
+                              pathname: '/chat',
+                              params: {
+                                agentId: current.agentId,
+                                name: current.name,
+                                runtime: current.runtime,
+                                promptId: current.promptId?.toString(),
+                              },
+                            }),
+                          ),
+                      ],
+                      [
+                        '同步会话',
+                        RefreshCw,
+                        current.sync
+                          ? () => {
+                              close();
+                              current.sync?.();
+                            }
+                          : undefined,
+                      ],
+                    ] as const
+                  ).map(([label, Icon, action]) => (
+                    <Tap
+                      key={label}
+                      onPress={() => action?.()}
+                      disabled={!action}
+                      style={[
+                        s.grow,
+                        {
+                          backgroundColor: c.base,
+                          borderRadius: 16,
+                          alignItems: 'center',
+                          paddingVertical: 14,
+                          gap: 7,
+                        },
+                      ]}
+                    >
+                      <Icon size={21} color={c.purple} />
+                      <Text style={[s.note, { color: c.ink, fontWeight: '500' }]}>{label}</Text>
+                    </Tap>
+                  ))}
+                </View>
+                {!demo &&
+                  links.map(([label, Icon]) => (
+                    <Tap
+                      key={label}
+                      onPress={() => setSection(label)}
+                      style={[
+                        s.row,
+                        {
+                          minHeight: 54,
+                          borderTopWidth: 0.5,
+                          borderColor: c.line,
+                        },
+                      ]}
+                    >
+                      <Icon color={c.muted} size={20} />
+                      <Text style={[s.grow, s.text]}>{label}</Text>
+                      <ChevronRight size={17} color={c.muted} />
+                    </Tap>
+                  ))}
+              </ScrollView>
+            </SafeAreaView>
+          </View>
+        )
       )}
-    </SafeAreaView>
+    </Modal>
   );
 }

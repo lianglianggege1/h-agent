@@ -1,5 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Alert, Text, View, TextInput, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react';
+import {
+  Alert,
+  Text,
+  View,
+  TextInput,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import { getDocumentAsync } from 'expo-document-picker';
 import { useStore } from '../store';
 import { problem, status, type AgentNode, type Prompt, type Knowledge } from '../model';
@@ -34,30 +43,45 @@ export type Section = '知识库' | '提示词管理' | '助手拓扑';
 export function ChatSettings({
   section,
   agentId,
-  prompts,
-  update,
+  start,
+  promptId,
+  dismissRef,
   back,
 }: {
   section: Section;
   agentId: string;
-  prompts: Prompt[];
-  update: (p: Prompt[]) => void;
+  start: (prompt: Prompt) => void;
+  promptId?: number | null;
+  dismissRef: Ref<() => void>;
   back: () => void;
 }) {
   const { client } = useStore();
+  const [prompts, update] = useState<Prompt[]>([]);
+  const [loading, setLoading] = useState(true);
   const [docs, setDocs] = useState<Knowledge[]>([]);
   const [topology, setTopology] = useState<AgentNode>();
-  const [editor, edit] = useState<{ id?: number; name: string; content: string }>();
-  const [preview, setPreview] = useState<{ id: number; items: { text: string }[]; more: boolean }>();
+  const [editor, edit] = useState<{
+    id?: number;
+    name: string;
+    content: string;
+  }>();
+  const [preview, setPreview] = useState<{
+    id: number;
+    items: { text: string }[];
+    more: boolean;
+  }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const knowledge = section === '知识库';
   useEffect(() => {
-    if (!client || section === '提示词管理') return;
+    if (!client) return;
     let active = true;
     const read = async () => {
       try {
-        if (knowledge) {
+        if (section === '提示词管理') {
+          const rows = await client.prompts();
+          if (active) update(rows);
+        } else if (knowledge) {
           const rows = await client.knowledge();
           if (active) setDocs(rows);
         } else {
@@ -66,6 +90,8 @@ export function ChatSettings({
         }
       } catch (e) {
         if (active) setError(problem(e));
+      } finally {
+        if (active) setLoading(false);
       }
     };
     void read();
@@ -73,6 +99,15 @@ export function ChatSettings({
       active = false;
     };
   }, [agentId, client, knowledge, section]);
+  function dismiss() {
+    if (busy) return;
+    if (!editor) return back();
+    Alert.alert('放弃本次编辑？', '', [
+      { text: '继续编辑' },
+      { text: '放弃', onPress: () => edit(undefined) },
+    ]);
+  }
+  useImperativeHandle(dismissRef, () => dismiss);
   if (!client) return null;
   async function run(fn: () => Promise<void>) {
     if (busy) return;
@@ -114,7 +149,7 @@ export function ChatSettings({
   function button(label: string, press: () => void) {
     return (
       <Tap style={{ paddingVertical: 10 }} disabled={busy} onPress={press}>
-        <Text style={s.link}>{label}</Text>
+        <Text style={[s.link, label === '删除' && { color: c.red }]}>{label}</Text>
       </Tap>
     );
   }
@@ -125,20 +160,20 @@ export function ChatSettings({
       setPreview({ id, items: [...old, ...page], more: page.length === 20 });
     });
   }
-  const field = { ...s.text, backgroundColor: c.base, padding: 14, borderRadius: 14 };
+  const field = {
+    ...s.text,
+    backgroundColor: c.base,
+    padding: 14,
+    borderRadius: 14,
+  };
   return (
     <KeyboardAvoidingView style={s.grow} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={[s.between, { paddingVertical: 8 }]}>
-        {button('返回', () =>
-          editor
-            ? Alert.alert('放弃本次编辑？', '', [
-                { text: '继续编辑' },
-                { text: '放弃', onPress: () => edit(undefined) },
-              ])
-            : back(),
-        )}
-        <Text style={s.label}>{section}</Text>
-        <Text style={s.note}>{busy ? '同步中…' : ''}</Text>
+        <Tap label="返回" disabled={busy} style={[s.circle, { marginLeft: -12 }]} onPress={dismiss}>
+          <ChevronLeft size={25} color={c.ink} />
+        </Tap>
+        <Text style={[s.h2, s.grow]}>{section}</Text>
+        <Text style={s.note}>{busy || loading ? '同步中…' : ''}</Text>
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -192,7 +227,9 @@ export function ChatSettings({
               {knowledge &&
                 button('上传文件', () =>
                   run(async () => {
-                    const result = await getDocumentAsync({ copyToCacheDirectory: true });
+                    const result = await getDocumentAsync({
+                      copyToCacheDirectory: true,
+                    });
                     if (result.canceled) return;
                     await client.uploadKnowledge(result.assets[0]);
                     setDocs(await client.knowledge());
@@ -205,6 +242,13 @@ export function ChatSettings({
                 }),
               )}
             </View>
+            {!loading && !error && !(knowledge ? docs : prompts).length && (
+              <Text style={s.note}>
+                {knowledge
+                  ? '知识库还是空的，可以上传文件或手动录入。'
+                  : '还没有提示词，点击上方新增。'}
+              </Text>
+            )}
             {knowledge
               ? docs.map((d) => (
                   <View key={d.id} style={[s.card, { padding: 14, gap: 8 }]}>
@@ -233,10 +277,13 @@ export function ChatSettings({
                 ))
               : prompts.map((p) => (
                   <View key={p.id} style={[s.card, { padding: 14, gap: 8 }]}>
-                    <Text style={s.label}>
-                      {p.name}
-                      {p.isDefault ? ' · 默认' : ''}
-                    </Text>
+                    <View style={s.between}>
+                      <Text style={[s.label, s.grow]}>
+                        {p.name}
+                        {p.id === promptId ? ' · 当前' : p.isDefault ? ' · 默认' : ''}
+                      </Text>
+                      {button('新对话', () => start(p))}
+                    </View>
                     <Text style={s.note} numberOfLines={3}>
                       {p.content}
                     </Text>
