@@ -85,7 +85,11 @@ public final class ResourceContentInspector {
     // 二进制签名（魔数优先，命中即返回）
     // ------------------------------------------------------------------
 
-    private static String detectBinarySignature(byte[] h) {
+    public static boolean isHeif(String mime) {
+        return "image/heic".equalsIgnoreCase(mime) || "image/heif".equalsIgnoreCase(mime);
+    }
+
+    static String detectBinarySignature(byte[] h) {
         // JPEG: FF D8 FF
         if (h.length >= 3
                 && (h[0] & 0xFF) == 0xFF

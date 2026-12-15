@@ -111,6 +111,7 @@ public final class ResourceContentPolicy {
         if (detectedType != null) {
             if (normalizedDeclared == null
                     || normalizedDeclared.equals(detectedType)
+                    || (ResourceContentInspector.isHeif(detectedType) && ResourceContentInspector.isHeif(normalizedDeclared))
                     || isSameMp4ContainerFamily(detectedType, normalizedDeclared)) {
                 return SaveDecision.allow();
             }

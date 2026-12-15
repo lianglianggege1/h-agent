@@ -5,6 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.h.backend.chat.application.impl.ChatReferenceImageResolver;
+import com.h.capabilities.chat.infrastructure.content.HeifImages;
+import com.h.capabilities.seam.matrix.MatrixReferenceImageResolver;
+import com.h.capabilities.seam.matrix.MatrixVideoInputResolver;
+import com.h.matrixteam.MatrixClient;
 import com.h.backend.chat.infrastructure.persistence.entity.ChatMessageResourceEntity;
 import com.h.backend.chat.infrastructure.persistence.mapper.ChatMessageResourceMapper;
 import com.h.backend.chat.infrastructure.storage.*;
@@ -224,5 +229,75 @@ class StoredVideoInputResolverTest {
                                         null,
                                         null,
                                         List.of(new VideoV2Spec.Input("image", "first_frame")))));
+    }
+
+    @Test
+    void rejectsFilesMasqueradingAsHeif() {
+        assertThrows(IllegalArgumentException.class, () -> HeifImages.toJpeg(new byte[]{1, 2, 3}));
+    }
+
+    private byte[] tiledPhoto() throws Exception {
+        // Solid blue, tiled HEIC. Older ffmpeg installations cannot decode HEIF grids.
+        try {
+            var version = new ProcessBuilder("ffmpeg", "-version").start();
+            String banner;
+            try (var reader = version.inputReader()) {
+                banner = reader.readLine();
+            } finally {
+                version.destroy();
+            }
+            Assumptions.assumeTrue(banner != null && banner.matches("ffmpeg version ([89]|[1-9][0-9]+)[.].*"));
+        } catch (IOException e) {
+            Assumptions.abort("ffmpeg not installed");
+        }
+        try (var stream = getClass().getResourceAsStream("/media/blue-4032x3024.heic")) {
+            return stream.readAllBytes();
+        }
+    }
+
+    @Test
+    void teamPhotoUsesTheSameConversionForReferenceImagesAndFrames() throws Exception {
+        var client = mock(MatrixClient.class);
+        String uri = "mxc://team/photo";
+        when(client.download(uri)).thenReturn(tiledPhoto());
+        var image = new MatrixReferenceImageResolver(List.of(client)).resolve(1L, uri);
+        assertEquals("image/jpeg", image.mimeType());
+        assertEquals(4032, image.width());
+        var validator = new FfprobeMediaValidator(new GenerationProperties(), new ObjectMapper());
+        var spec = VideoV2Spec.defaults("generation", "test", null, 6, null, null,
+                List.of(new VideoV2Spec.Input(uri, "first_frame")));
+        var frame = new MatrixVideoInputResolver(List.of(client), validator).resolve(1L, spec).get(1);
+        String url = (String) ((java.util.Map<?, ?>) frame.get("image_url")).get("url");
+        assertTrue(url.startsWith("data:image/jpeg;base64,/9j/"));
+    }
+
+    @Test
+    void usesTheFullHeifImageForBothReferenceImagesAndVideoFrames() throws Exception {
+        var heic = tiledPhoto();
+        var rows = mock(ChatMessageResourceMapper.class);
+        var storage = mock(ResourceStorage.class);
+        var photo = new ChatMessageResourceEntity();
+        photo.setUserId(1L);
+        photo.setResourceType("IMAGE");
+        photo.setMimeType("image/heif");
+        photo.setStorageKey("photo.heic");
+        when(rows.selectByResourceId("photo")).thenReturn(photo);
+        when(storage.open("photo.heic", ResourceRange.fullRead())).thenAnswer(invocation ->
+                new ResourceContent(new ByteArrayInputStream(heic), "application/octet-stream",
+                        heic.length, heic.length, 0L, false));
+
+        var image = new ChatReferenceImageResolver(rows, storage).resolve(1L, "photo");
+        assertEquals("image/jpeg", image.mimeType());
+        assertEquals(4032, image.width());
+        assertEquals(3024, image.height());
+        assertEquals(image.content().length, image.fileSize());
+
+        var validator = new FfprobeMediaValidator(new GenerationProperties(), new ObjectMapper());
+        var spec = VideoV2Spec.defaults("generation", "test", null, 6, null, null,
+                List.of(new VideoV2Spec.Input("photo", "first_frame")));
+        var frame = new StoredVideoInputResolver(rows, storage, validator).resolve(1L, spec).get(1);
+        String dataUrl = (String) ((java.util.Map<?, ?>) frame.get("image_url")).get("url");
+        assertTrue(dataUrl.startsWith("data:image/jpeg;base64,/9j/"));
+        assertEquals("image/heif", photo.getMimeType());
     }
 }

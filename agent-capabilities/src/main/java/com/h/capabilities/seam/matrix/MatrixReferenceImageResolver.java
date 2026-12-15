@@ -1,5 +1,7 @@
 package com.h.capabilities.seam.matrix;
 
+import com.h.capabilities.chat.infrastructure.content.HeifImages;
+import com.h.capabilities.chat.infrastructure.content.ResourceContentInspector;
 import com.h.capabilities.chat.application.reference.ReferenceImageResolver;
 import com.h.capabilities.chat.application.reference.ResolvedReferenceImage;
 import com.h.matrixteam.MatrixClient;
@@ -28,6 +30,7 @@ public class MatrixReferenceImageResolver implements ReferenceImageResolver {
         if (mime == null || !mime.startsWith("image/")) {
             throw new IllegalArgumentException("参考素材必须是图片：" + resourceId);
         }
+        if (ResourceContentInspector.isHeif(mime)) return HeifImages.reference(resourceId, bytes);
         Integer width = null, height = null;
         try {
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));

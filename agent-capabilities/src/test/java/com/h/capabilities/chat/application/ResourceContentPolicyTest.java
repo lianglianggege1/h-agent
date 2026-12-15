@@ -292,4 +292,16 @@ class ResourceContentPolicyTest {
 
         assertFalse(decision.allowed(), "声明 MIME 含控制字符时即使签名命中也拒绝");
     }
+
+    @Test
+    void heifAndHeicMayShareContainerBrandsButMustStillMatchImageSignature() {
+        for (String detected : new String[]{"image/heic", "image/heif"}) {
+            var inspection = new ResourceContentInspector.InspectionResult(
+                    detected, ResourceContentInspector.ContentCategory.IMAGE, false);
+            assertTrue(policy.validateForSave(inspection, "image/heif").allowed());
+            assertTrue(policy.validateForSave(inspection, "image/heic").allowed());
+            assertFalse(policy.validateForSave(inspection, "image/jpeg").allowed());
+            assertFalse(policy.validateForSave(inspection, "video/mp4").allowed());
+        }
+    }
 }

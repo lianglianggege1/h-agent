@@ -1,5 +1,7 @@
 package com.h.capabilities.seam.matrix;
 
+import com.h.capabilities.chat.infrastructure.content.HeifImages;
+import com.h.capabilities.chat.infrastructure.content.ResourceContentInspector;
 import com.h.capabilities.generation.application.port.out.VideoInputResolver;
 import com.h.capabilities.generation.domain.model.VideoV2Spec;
 import com.h.capabilities.generation.infrastructure.provider.minimax.FfprobeMediaValidator;
@@ -41,6 +43,10 @@ public class MatrixVideoInputResolver implements VideoInputResolver {
                     input.role().endsWith("frame") || input.role().equals("reference_image")
                             ? "image"
                             : input.role().equals("reference_audio") ? "audio" : "video";
+            if (kind.equals("image") && ResourceContentInspector.isHeif(mime)) {
+                bytes = HeifImages.toJpeg(bytes);
+                mime = "image/jpeg";
+            }
             encodedMediaBytes += 4L * ((bytes.length + 2L) / 3L);
             if (encodedMediaBytes > 64L * 1024 * 1024) {
                 throw new IllegalArgumentException("素材编码后超过64MB请求限制，请减少素材大小");

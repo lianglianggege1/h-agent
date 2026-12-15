@@ -1,5 +1,7 @@
 package com.h.backend.generation.infrastructure.provider.minimax;
 
+import com.h.capabilities.chat.infrastructure.content.HeifImages;
+import com.h.capabilities.chat.infrastructure.content.ResourceContentInspector;
 import com.h.capabilities.generation.infrastructure.provider.minimax.FfprobeMediaValidator;
 import com.h.backend.chat.infrastructure.persistence.mapper.ChatMessageResourceMapper;
 import com.h.capabilities.chat.infrastructure.storage.ResourceRange;
@@ -51,10 +53,14 @@ public class StoredVideoInputResolver implements VideoInputResolver {
             } catch (java.io.IOException ex) {
                 throw new IllegalStateException("读取引用素材失败", ex);
             }
+            if (kind.equals("image") && ResourceContentInspector.isHeif(mime)) {
+                bytes = HeifImages.toJpeg(bytes);
+                mime = "image/jpeg";
+            }
             encodedMediaBytes += 4L * ((bytes.length + 2L) / 3L);
             if (encodedMediaBytes > 64L * 1024 * 1024)
                 throw new IllegalArgumentException("素材编码后超过64MB请求限制，请减少素材大小");
-            var facts = validator.validate(bytes, kind, input.role(), resource.getMimeType());
+            var facts = validator.validate(bytes, kind, input.role(), mime);
             if (kind.equals("audio")) audioSeconds += facts.seconds();
             else if (kind.equals("video") && !input.role().equals("base_video"))
                 videoSeconds += facts.seconds();

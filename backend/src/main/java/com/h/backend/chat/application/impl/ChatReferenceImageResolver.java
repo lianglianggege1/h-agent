@@ -1,5 +1,7 @@
 package com.h.backend.chat.application.impl;
 
+import com.h.capabilities.chat.infrastructure.content.HeifImages;
+import com.h.capabilities.chat.infrastructure.content.ResourceContentInspector;
 import com.h.capabilities.chat.application.reference.ReferenceImageResolver;
 import com.h.capabilities.chat.application.reference.ResolvedReferenceImage;
 import com.h.backend.chat.infrastructure.persistence.entity.ChatMessageResourceEntity;
@@ -36,6 +38,9 @@ public class ChatReferenceImageResolver implements ReferenceImageResolver {
         }
         ResourceContent content = resourceStorage.open(resource.getStorageKey(), ResourceRange.fullRead());
         try (InputStream inputStream = content.inputStream()) {
+            if (ResourceContentInspector.isHeif(resource.getMimeType()) || ResourceContentInspector.isHeif(content.mimeType())) {
+                return HeifImages.reference(resourceId, inputStream);
+            }
             String mimeType = hasText(content.mimeType()) ? content.mimeType() : resource.getMimeType();
             return new ResolvedReferenceImage(resourceId, mimeType, inputStream.readAllBytes(), content.totalSize(),
                     resource.getWidth(), resource.getHeight());
