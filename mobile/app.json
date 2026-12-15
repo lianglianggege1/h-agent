@@ -25,6 +25,15 @@
     },
     "plugins": [
       "expo-sharing",
+      "expo-video",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "选择图片发送给助手。",
+          "savePhotosPermission": "将你选择的对话图片和视频保存到相册。",
+          "granularPermissions": []
+        }
+      ],
       "expo-router",
       "expo-secure-store",
       [

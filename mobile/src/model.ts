@@ -20,7 +20,10 @@ export type Message = {
     type?: string;
     fileName: string;
     downloadUrl?: string;
-    viewUrl: string;
+    viewUrl?: string;
+    width?: number;
+    height?: number;
+    fileSize?: number;
     mimeType: string;
   }[];
 };
@@ -42,7 +45,7 @@ export type Task = {
 };
 export type Inbox = { sessions: Session[]; tasks: Task[]; approvals: Approval[] };
 export type Account = { origin: string; email: string; token: string };
-export type LocalFile = { uri: string; name: string };
+export type LocalFile = { uri: string; name: string; mimeType?: string };
 export type Attachment = LocalFile | { resourceId: string; name: string; mimeType?: string };
 export type Canvas = {
   sourceTaskId?: string;

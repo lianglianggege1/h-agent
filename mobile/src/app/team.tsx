@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -310,23 +309,29 @@ export default function Team() {
                         {label(quoted.sender)} · {quoted.content.body || quoted.content.title}
                       </Text>
                     )}
-                    {data.msgtype === 'm.image' && !!file && (
-                      <Image
-                        source={{ uri: file, headers: connection?.headers }}
-                        style={{ width: 220, height: 160, borderRadius: 10 }}
-                        resizeMode="contain"
-                      />
-                    )}
                     {event.type === chartType && connection ? (
                       <TeamChart data={data} connection={connection} />
                     ) : (
-                      <TeamAnswer
-                        text={body || data.title || ''}
-                        receivedAt={mine ? undefined : event.receivedAt}
-                      />
+                      !file && (
+                        <TeamAnswer
+                          text={body || data.title || ''}
+                          receivedAt={mine ? undefined : event.receivedAt}
+                        />
+                      )
                     )}
                     {!!file && connection && (
-                      <ShareFile name={body || '附件'} url={file} headers={connection.headers} />
+                      <ShareFile
+                        key={file}
+                        name={body || '附件'}
+                        url={file}
+                        previewUrl={file}
+                        headers={connection.headers}
+                        type={data.msgtype}
+                        mime={data.info?.mimetype}
+                        size={data.info?.size}
+                        width={data.info?.w}
+                        height={data.info?.h}
+                      />
                     )}
                     {!!file && (
                       <Tap onPress={() => setDraft((prev) => prev + '\n' + data.url)}>

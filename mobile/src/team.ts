@@ -12,6 +12,7 @@ export type TeamEvent = {
   content: Partial<Progress> & {
     body?: string;
     msgtype?: string;
+    info?: { mimetype?: string; size?: number; w?: number; h?: number };
     url?: string;
     chart?: Chart;
     chartId?: string;

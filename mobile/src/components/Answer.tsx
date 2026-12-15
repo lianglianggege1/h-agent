@@ -1,7 +1,10 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { ScrollView, Text, View, Platform } from 'react-native';
 import { Lexer, type Token } from 'marked';
-import { c, s } from './ui';
+import { c, s, Tap } from './ui';
+import { Resource, ShareFile } from './Resource';
+import { resourcePath } from '../media';
+import { useStore } from '../store';
 
 const mono = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
 
@@ -50,9 +53,76 @@ function inline(tokens: Token[]): ReactNode {
   });
 }
 
+function MarkdownImage({ href, alt }: { href: string; alt: string }) {
+  const { account } = useStore();
+  const [show, setShow] = useState(false);
+  let url: URL;
+  try {
+    url = new URL(href, account?.origin);
+  } catch {
+    return <Text style={s.note}>{alt || '图片地址不可用'}</Text>;
+  }
+  const name = alt || url.pathname.split('/').pop() || '图片';
+  if (url.origin === account?.origin && resourcePath(url.pathname))
+    return <Resource preview name={alt || '图片'} type="IMAGE" path={url.pathname} />;
+  // Explicit loading prevents tracking requests from generated text. Never attach app credentials here.
+  if (url.protocol !== 'https:' || url.username || url.password)
+    return (
+      <Text selectable style={s.note}>
+        {alt || href}
+      </Text>
+    );
+  if (!show)
+    return (
+      <Tap onPress={() => setShow(true)}>
+        <Text style={s.link}>加载外部图片 · {url.hostname}</Text>
+      </Tap>
+    );
+  return <ShareFile name={name} type="IMAGE" url={url.href} previewUrl={url.href} headers={{}} />;
+}
+
+function paragraph(tokens: Token[]) {
+  const parts: ReactNode[] = [];
+  let group: Token[] = [];
+  function flush() {
+    if (group.length)
+      parts.push(
+        <Text key={parts.length} selectable style={s.text}>
+          {inline(group)}
+        </Text>,
+      );
+    group = [];
+  }
+  for (const token of tokens) {
+    const image = token.type === 'link' && token.tokens?.length === 1 ? token.tokens[0] : token;
+    if (image.type !== 'image') {
+      group.push(token);
+      continue;
+    }
+    flush();
+    parts.push(
+      <MarkdownImage key={parts.length + '-' + image.href} href={image.href} alt={image.text} />,
+    );
+  }
+  flush();
+  return parts;
+}
+
 function blocks(tokens: Token[]): ReactNode {
   return tokens.map((token, i) => {
     switch (token.type) {
+      case 'paragraph':
+        return (
+          <View key={i} style={{ gap: 8 }}>
+            {token.tokens ? (
+              paragraph(token.tokens)
+            ) : (
+              <Text selectable style={s.text}>
+                {token.raw}
+              </Text>
+            )}
+          </View>
+        );
       case 'space':
         return null;
       case 'hr':
@@ -117,10 +187,11 @@ function blocks(tokens: Token[]): ReactNode {
   });
 }
 
-// Never mount HTML or load remote images embedded in model text.
+// Render Markdown as native views only.
 export const Answer = memo(function Answer({ text }: { text: string }) {
+  let nodes: ReactNode;
   try {
-    return <View style={{ gap: 10 }}>{blocks(Lexer.lex(text))}</View>;
+    nodes = blocks(Lexer.lex(text));
   } catch {
     return (
       <Text selectable style={s.text}>
@@ -128,4 +199,5 @@ export const Answer = memo(function Answer({ text }: { text: string }) {
       </Text>
     );
   }
+  return <View style={{ gap: 10 }}>{nodes}</View>;
 });

@@ -32,6 +32,8 @@ import { ChatMenu } from '../components/ChatMenu';
 import { Documents } from '../components/Documents';
 import { Answer } from '../components/Answer';
 import { Resource } from '../components/Resource';
+import { MediaPreview } from '../components/MediaPreview';
+import { kindOf, resourcePath } from '../media';
 import { OrderCard } from '../components/OrderCard';
 import { ActivityCard, ChildLink } from '../components/ActivityCard';
 import { timeline } from '../stream';
@@ -51,8 +53,6 @@ function Bubble({
   name: string;
   edit?: () => void;
 }) {
-  const { account } = useStore();
-  const [preview, setPreview] = useState<number>();
   const mine = message.role === 'user';
   return (
     <View style={{ alignSelf: mine ? 'flex-end' : 'stretch', gap: 8, maxWidth: mine ? '90%' : '100%' }}>
@@ -62,53 +62,25 @@ function Bubble({
           <Text style={s.link}>{name}</Text>
         </View>
       )}
-      {!!message.payload?.status && <Text style={s.note}>{status(message.payload.status)}</Text>}
+      {!!message.payload?.status &&
+        !(
+          message.resources?.length &&
+          ['READY', 'COMPLETED', 'SUCCEEDED'].includes(message.payload.status)
+        ) && <Text style={s.note}>{status(message.payload.status)}</Text>}
       {message.resources?.map((r, i) => {
-        const safe = r.viewUrl?.startsWith('/api/chat/resources/') && !r.viewUrl.includes('..');
         return (
-          <View key={i} style={{ gap: 5 }}>
-            {safe && r.mimeType?.startsWith('image/') && account?.token ? (
-              <Tap label={'预览' + r.fileName} onPress={() => setPreview(i)}>
-                <Image
-                  key={i}
-                  resizeMode="contain"
-                  style={{ width: 220, height: 180, borderRadius: 14 }}
-                  source={{
-                    uri: account.origin + r.viewUrl,
-                    headers: { Authorization: 'Bearer ' + account.token },
-                  }}
-                />
-                {preview === i && (
-                  <Modal animationType="fade" onRequestClose={() => setPreview(undefined)}>
-                    <SafeAreaView style={[s.grow, { backgroundColor: 'black' }]}>
-                      <View style={[s.between, { padding: 18 }]}>
-                        <Text numberOfLines={1} style={[s.grow, s.label, { color: 'white' }]}>
-                          {r.fileName}
-                        </Text>
-                        <Tap label="关闭预览" style={s.circle} onPress={() => setPreview(undefined)}>
-                          <X color={c.ink} size={20} />
-                        </Tap>
-                      </View>
-                      <ScrollView
-                        contentContainerStyle={{ flexGrow: 1 }}
-                        maximumZoomScale={4}
-                        minimumZoomScale={1}
-                      >
-                        <Image
-                          resizeMode="contain"
-                          style={s.grow}
-                          source={{
-                            uri: account.origin + r.viewUrl,
-                            headers: { Authorization: 'Bearer ' + account.token },
-                          }}
-                        />
-                      </ScrollView>
-                    </SafeAreaView>
-                  </Modal>
-                )}
-              </Tap>
-            ) : null}
-            <Resource name={r.fileName} path={r.downloadUrl || r.viewUrl} />
+          <View key={r.id || r.viewUrl || i} style={{ gap: 5 }}>
+            <Resource
+              preview
+              id={r.id}
+              path={r.viewUrl || r.downloadUrl}
+              name={r.fileName || '附件'}
+              mime={r.mimeType}
+              type={r.type || message.messageType}
+              size={r.fileSize}
+              width={r.width}
+              height={r.height}
+            />
             {reuse && r.id && (
               <Tap onPress={() => reuse({ resourceId: r.id!, name: r.fileName, mimeType: r.mimeType })}>
                 <Text style={s.link}>引用到输入框</Text>
@@ -165,7 +137,7 @@ export default function Chat() {
     retry?: string;
   }>();
   const { id, title, mode } = params;
-  const { demo, client, sessions } = useStore();
+  const { demo, client, sessions, account } = useStore();
   const [metadata, setMetadata] = useState<Session>();
   const history = sessions.find((row) => row.sessionId === id) ?? metadata;
   useEffect(() => {
@@ -202,6 +174,7 @@ export default function Chat() {
   const [docs, setDocs] = useState(false);
   const [quote, setQuote] = useState('');
   const [draft, setDraft] = useState('');
+  const [localPreview, setLocalPreview] = useState<{ uri: string; name: string; mimeType?: string }>();
   const [files, setFiles] = useState<Attachment[]>([]);
   const [editing, setEditing] = useState('');
   const [orderRefs, setOrderRefs] = useState<string[]>([]);
@@ -263,12 +236,17 @@ export default function Chat() {
         const result =
           kind === 'camera'
             ? await Picker.launchCameraAsync({ mediaTypes: ['images'] })
-            : await Picker.launchImageLibraryAsync({ mediaTypes: ['images'] });
+            : await Picker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'] });
         if (!result.canceled) {
           const a = result.assets[0];
           setFiles((prev) => [
             ...prev,
-            { uri: a.uri, name: a.fileName || a.uri.split('/').pop() || 'photo.jpg' },
+            {
+              uri: a.uri,
+              name:
+                a.fileName || a.uri.split('/').pop() || (a.type === 'video' ? 'video.mp4' : 'photo.jpg'),
+              mimeType: a.mimeType,
+            },
           ]);
         }
       }
@@ -697,21 +675,73 @@ export default function Chat() {
           )}
           {!!files.length && (
             <ScrollView style={{ maxHeight: 112 }}>
-              {files.map((file, index) => (
-                <View key={index} style={[s.between, { paddingLeft: 12 }]}>
-                  <Text style={[s.note, s.grow]} numberOfLines={1}>
-                    {file.name}
-                  </Text>
-                  <Tap
-                    label="移除附件"
-                    style={s.circle}
-                    onPress={() => setFiles(files.filter((_, i) => i !== index))}
-                  >
-                    <X color={c.muted} size={17} />
-                  </Tap>
-                </View>
-              ))}
+              {files.map((file, index) => {
+                const media = kindOf({ name: file.name, mime: file.mimeType });
+                const path =
+                  'resourceId' in file ? resourcePath(undefined, file.resourceId)?.preview : undefined;
+                const uri =
+                  'uri' in file ? file.uri : path && account ? account.origin + path : undefined;
+                return (
+                  <View key={index} style={[s.between, { paddingLeft: 12 }]}>
+                    {!!uri && media !== 'file' && (
+                      <Tap
+                        label={'预览' + file.name}
+                        onPress={() =>
+                          setLocalPreview({ uri, name: file.name, mimeType: file.mimeType })
+                        }
+                      >
+                        {media === 'image' ? (
+                          <Image
+                            source={{
+                              uri,
+                              headers: path ? { Authorization: 'Bearer ' + account?.token } : undefined,
+                            }}
+                            style={{ width: 42, height: 42, borderRadius: 8 }}
+                          />
+                        ) : (
+                          <Text style={s.link}>播放</Text>
+                        )}
+                      </Tap>
+                    )}
+                    <Text style={[s.note, s.grow]} numberOfLines={1}>
+                      {file.name}
+                    </Text>
+                    <Tap
+                      label="移除附件"
+                      style={s.circle}
+                      onPress={() => setFiles(files.filter((_, i) => i !== index))}
+                    >
+                      <X color={c.muted} size={17} />
+                    </Tap>
+                  </View>
+                );
+              })}
             </ScrollView>
+          )}
+          {localPreview && (
+            <Modal animationType="fade" onRequestClose={() => setLocalPreview(undefined)}>
+              <SafeAreaView
+                style={[
+                  s.grow,
+                  { backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center', gap: 22 },
+                ]}
+              >
+                <MediaPreview
+                  name={localPreview.name}
+                  uri={localPreview.uri}
+                  mime={localPreview.mimeType}
+                  headers={
+                    account?.token &&
+                    localPreview.uri.startsWith(account.origin + '/api/chat/resources/')
+                      ? { Authorization: 'Bearer ' + account.token }
+                      : {}
+                  }
+                />
+                <Tap style={s.circle} label="关闭预览" onPress={() => setLocalPreview(undefined)}>
+                  <X size={22} color={c.ink} />
+                </Tap>
+              </SafeAreaView>
+            </Modal>
           )}
           {tools && !editing && files.length < 20 && (
             <View style={[s.row, { justifyContent: 'space-around' }]}>
