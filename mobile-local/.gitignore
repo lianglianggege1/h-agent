@@ -1,0 +1,17 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+!modules/**/ios/
+!modules/**/android/
+vendor/
+*.xcframework/
+*.so
+*.aar
+*.keystore
+*.p12
+*.mobileprovision
+.env*
+runtime.cjs
+.cxx/

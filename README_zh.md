@@ -475,9 +475,12 @@ java -jar other-agents/target/other-agents-0.0.1-SNAPSHOT.jar
 
 ## 项目结构
 
+[H Agent Local](mobile-local/README.md) 是独立的 iOS 和 Android 子项目。它在手机上运行 Node.js 24，使用 SQLite 保存对话，并联网调用模型。
+
 ```text
 h-agent/
 ├── frontend/             Next.js Web 应用
+├── mobile-local/         React Native 本地 Agent 应用
 ├── service-registry/     Java 服务共享的 Nacos 注册与发现
 ├── backend/              主 Spring Boot API 与 Agent 运行时
 ├── agent-observability/  OpenTelemetry/Langfuse 共享模块

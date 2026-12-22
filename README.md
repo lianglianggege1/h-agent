@@ -473,9 +473,12 @@ The service listens on port `8082`. Enable the corresponding `agents.a2a.other-a
 
 ## Project Layout
 
+[H Agent Local](mobile-local/README.md) is a standalone iOS and Android app. It runs Node.js 24 on the device, stores conversations in SQLite and calls model providers directly.
+
 ```text
 h-agent/
 ├── frontend/             Next.js web application
+├── mobile-local/         React Native app with an embedded agent runtime
 ├── service-registry/     Shared Nacos registration and discovery
 ├── backend/              Main Spring Boot API and agent runtime
 ├── agent-observability/  Shared OpenTelemetry/Langfuse module

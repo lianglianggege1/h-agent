@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'local.hagent.runtime'
+version = '0.1.0'
+android {
+  namespace "local.hagent.runtime"
+  defaultConfig {
+    consumerProguardFiles "consumer-rules.pro"
+    ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
+    externalNativeBuild { cmake { arguments "-DANDROID_STL=c++_shared" } }
+  }
+  externalNativeBuild { cmake { path file("CMakeLists.txt"); version "3.22.1" } }
+  sourceSets.main.assets.srcDirs += ["vendor/assets"]
+}

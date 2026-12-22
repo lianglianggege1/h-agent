@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(hagentnode)
+add_library(node SHARED IMPORTED)
+set_target_properties(node PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_SOURCE_DIR}/vendor/bin/${ANDROID_ABI}/libnode.so)
+add_library(hagentnode SHARED src/main/cpp/runtime.cpp)
+target_link_libraries(hagentnode node)
