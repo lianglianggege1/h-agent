@@ -51,6 +51,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Button, Icon, Row, Sheet, c, icons, Logo, s, Answer } from "../ui";
 import {
   agents,
+  autoSearch,
   sessions,
   resources,
   pages,
@@ -69,7 +70,7 @@ import {
 } from "../storage";
 import { start, rpc, cancel, importKeys, credentials } from "../runtime";
 import { Settings } from "../Settings";
-import { Artifacts } from "../Artifacts";
+import { Artifacts, inlineChart } from "../Artifacts";
 import { toolHost } from "../host";
 import { Resources } from "../Documents";
 
@@ -302,6 +303,7 @@ export default function Home() {
           mode,
           text,
           history: past,
+          autoSearch: autoSearch(),
           keys,
           readOnly,
           attachment: attached
@@ -589,9 +591,12 @@ export default function Home() {
                         <ActivityIndicator color={c.accent} />
                       ) : null
                     ) : (
-                      <Answer text={m.text} />
+                      <Answer
+                        text={m.text}
+                        renderChart={(text, i) => inlineChart(text, ready, i)}
+                      />
                     )}
-                    <Artifacts steps={m.steps} />
+                    <Artifacts steps={m.steps} ready={ready} />
                     {m.state === "pending" && approval(m.id, m.proposal)}
                     {m.state === "saved" && (
                       <Text style={s.small}>已保存到记忆</Text>

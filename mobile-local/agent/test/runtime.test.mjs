@@ -48,6 +48,11 @@ test(
     ).toString("base64");
     assert.equal((await rpc("import", { chat: sealed })).data.chat, "fixture");
     assert.equal((await rpc("chat", {})).type, "error");
+    const rendered = await rpc("chart", {
+      chart: { title: "图表", rows: [{ label: "一月", value: 21 }] },
+      width: 312,
+    });
+    assert.match(rendered.data.xml, /<svg /);
     const catalog = (await rpc("tools", false)).data;
     assert.equal(catalog.filter((t) => t.name === "save_note").length, 1);
     assert.ok(catalog.some((t) => t.name === "ocr_document"));

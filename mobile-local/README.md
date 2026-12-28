@@ -17,21 +17,27 @@
 
 | 功能 | 工具 | 手机端行为 |
 |---|---|---|
-| 联网 | web_search | 使用 [MiniMax 搜索](https://github.com/MiniMax-AI/MiniMax-Coding-Plan-MCP/blob/main/minimax_mcp/server.py)，复用对话密钥，每次确认后发送关键词。需要该密钥具有搜索权限。 |
+| 联网 | web_search | 使用 [MiniMax 搜索](https://github.com/MiniMax-AI/MiniMax-Coding-Plan-MCP/blob/main/minimax_mcp/server.py)，复用对话密钥。通用助手默认自动搜索，可在设置中关闭，选择立即保存到本机。其他助手每次确认后发送关键词。需要该密钥具有搜索权限。 |
 | 会话文件 | list_files、read_file、grep_files、write_file、edit_file、move_file、delete_file、send_file_to_chat | SQLite 保存会话内的文本版本，移除前确认，历史卡片保留。删除会话时文件一并移除。交付仅在本会话展示，导出时由用户选择去向。 |
 | 文本命令 | execute_shell | 在会话文件上解释 pwd、ls、cat、grep、head、tail、sort、uniq、wc 和管道。没有系统 Shell、脚本执行、环境变量或任意设备路径访问权限。 |
 | 文档 | list_document_inputs、parse_document、read_session_document、generate_document | 读取本轮所选文本资料。可生成 Markdown、纯文本、Word 文件。Word 支持标题、段落，其余 Markdown 保留原文。 |
 | 识别 | ocr_document、review_ocr | 先在资源页导入图片或 PDF，再从对话的 ＋ 选择单页。未识别的页面需要确认后上传 ModelBest。选择已识别页会复用其结果。返回文字会用于 MiniMax 回答，低置信度内容仍需人工核对。 |
 | 知识 | knowledge_list、knowledge_search、knowledge_read、knowledge_save | 检索已启用的本地资料，点击确认后可保存并启用新条目。 |
 | 记忆与技能 | memory_search、save_note、list_skills、read_skill | 查询已启用的本地记忆或技能。记忆写入保留待审批流程。 |
-| 图表 | show_chart、read_chat_chart、get_chart_option_guide | 正负值条形图，可点选查看幅度并导出 CSV。 |
+| 图表 | show_chart、read_chat_chart、get_chart_option_guide | 在对话内显示 Apache ECharts，点选分类查看数值、切换图形或导出 CSV。 |
 | 图片与视频 | generateImage、generate_video、list_video_tasks、query_video_task | 文字生成图片、提交 6 秒视频、查询本会话的视频任务。每次生成前显示提示词并请求确认，可能产生费用。用户需具备相应的 MiniMax 权限。媒体链接可能过期。 |
+
+### 聊天内图表
+
+图表由本机 Node.js 中的 Apache ECharts 生成 SVG，React Native 展示并处理点按。数据保存在当前会话，重开时可离线渲染。工具默认使用柱状图，支持折线、面积和饼图。每张图最多 80 项、4 组数据，饼图仅支持单组非负且总和大于零的数据。旧版的单组图表也可以在聊天中切换图形。
+
+助手回复中的 `echarts` 或 `echart` Markdown 代码块可以用标准 JSON 描述常用的分类轴、同类型数值系列或饼图。只提取图表类型、标题、分类与系列数据。应用不会执行脚本或加载配置中的外部资源，无法解析的代码块保留原文。
 
 可试用以下问题。
 
 - “联网搜索 SQLite documentation，把官网链接整理成 Word 文件给我。”
 - “新建 list.txt，写入三行苹果、梨、苹果。用管道排序去重，告诉我结果。”
-- “画一张月度对比图，一月 12 件，二月 18 件，三月 15 件。”
+- “用 ECharts 画一张折线图比较一到三月的销量。今年分别为 12、18、15 件，去年为 10、13、14 件。”
 
 ## 从源码构建
 

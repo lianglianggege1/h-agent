@@ -48,6 +48,7 @@ export const db = openDatabaseSync("local.db");
 db.execSync(`
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,title TEXT NOT NULL,mode TEXT,updated INTEGER,readonly INTEGER);
 CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,sid TEXT REFERENCES sessions(id) ON DELETE CASCADE,role TEXT,text TEXT,steps TEXT,proposal TEXT,state TEXT,status TEXT,error TEXT);
 CREATE INDEX IF NOT EXISTS history ON messages(sid);
@@ -199,4 +200,18 @@ export function contextFor(text: string, attached?: Resource) {
       .join("\n")
       .slice(0, 5000),
   };
+}
+
+export function autoSearch() {
+  return (
+    db.getFirstSync<{ value: number }>(
+      "SELECT value FROM preferences WHERE key='autoSearch'",
+    )?.value !== 0
+  );
+}
+export function setAutoSearch(value: boolean) {
+  db.runSync(
+    "INSERT OR REPLACE INTO preferences(key,value) VALUES('autoSearch',?)",
+    Number(value),
+  );
 }

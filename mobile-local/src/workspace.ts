@@ -1,7 +1,11 @@
 // A session's visible files are a projection of its SQLite-backed, immutable steps.
 // Model paths are virtual names and never become native filesystem paths.
 export type LocalFile = { path: string; content: string; document?: boolean };
+export type ChartType = "bar" | "line" | "area" | "pie";
 export type Chart = {
+  type?: ChartType;
+  seriesName?: string;
+  additionalSeries?: { name: string; values: number[] }[];
   title: string;
   unit?: string;
   rows: { label: string; value: number }[];

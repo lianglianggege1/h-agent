@@ -1,3 +1,4 @@
+import { chartSpec, validateChart } from "./charts.ts";
 import type { Tool } from "@agentscope-ai/agentscope/tool";
 import { z } from "zod";
 import { request, UserError, type Emit, type Keys } from "./models.ts";
@@ -38,7 +39,7 @@ const responseSchema = z
   .passthrough();
 
 export function mobileTools(
-  input: { keys: Keys; readOnly: boolean },
+  input: { keys: Keys; readOnly: boolean; mode?: string; autoSearch?: boolean },
   emit: Emit,
   signal: AbortSignal,
   host: Host,
@@ -109,11 +110,13 @@ export function mobileTools(
   }
   define(
     "web_search",
-    "经确认联网搜索，返回网页摘要和来源链接。请勿传递私人信息",
+    "联网搜索，返回网页摘要和来源链接。仅发送必要的公开关键词，不要传递私人信息",
     z.object({ query, maxResults: z.number().int().min(1).max(10).optional() }),
     false,
     async ({ query, maxResults }) => {
-      await confirm("将关键词发送到 MiniMax 搜索？", query);
+      if (input.mode !== "chat" || input.autoSearch === false)
+        await confirm("将关键词发送到 MiniMax 搜索？", query);
+      emit({ type: "step", label: "联网搜索 · " + query });
       const result = await api(
         "https://api.minimaxi.com/v1/coding_plan/search",
         { q: query },
@@ -246,6 +249,9 @@ export function mobileTools(
     empty,
     false,
     async () => ({
+      type: "line",
+      seriesName: "今年",
+      additionalSeries: [{ name: "去年", values: [10, 13] }],
       title: "月度对比",
       unit: "件",
       rows: [
@@ -256,15 +262,14 @@ export function mobileTools(
   );
   define(
     "show_chart",
-    "在会话内展示可交互的对比条形图，支持导出表格",
-    z.object({
-      title: short,
-      unit: z.string().max(20).optional(),
-      rows: z
-        .array(z.object({ label: short, value: z.number().finite() }))
-        .min(1)
-        .max(40),
-    }),
+    "在聊天内显示 Apache ECharts。对比用 bar，趋势用 line，面积用 area，占比用 pie（单组非负值）。rows 为第一组，其他系列使用等长 additionalSeries。支持导出 CSV。",
+    chartSpec,
+    false,
+    async (data) => {
+      const invalid = validateChart(data);
+      if (invalid) return "错误：" + invalid;
+      return host("show_chart", data);
+    },
   );
   define("read_chat_chart", "读取当前会话最近绘制的图表及数据", empty);
   define(

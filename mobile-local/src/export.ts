@@ -38,12 +38,21 @@ export function wordDocument(text: string) {
 export function chartCSV(chart: Chart) {
   const quote = (s: string) =>
     '"' + (/^\s*[=+@-]/.test(s) ? "'" : "") + s.replace(/"/g, '""') + '"';
+  const extra = chart.additionalSeries ?? [];
+  const suffix = chart.unit ? " (" + chart.unit + ")" : "";
   return (
     "\uFEFF" +
-    quote(chart.title) +
-    "," +
-    quote(chart.unit || "数值") +
-    "\r\n" +
-    chart.rows.map((r) => quote(r.label) + "," + r.value).join("\r\n")
+    [
+      [
+        chart.title,
+        chart.seriesName ? chart.seriesName + suffix : chart.unit || "数值",
+        ...extra.map((s) => s.name + suffix),
+      ]
+        .map(quote)
+        .join(","),
+      ...chart.rows.map((r, i) =>
+        [quote(r.label), r.value, ...extra.map((s) => s.values[i])].join(","),
+      ),
+    ].join("\r\n")
   );
 }

@@ -298,7 +298,13 @@ function inline(tokens: Token[]): ReactNode {
     );
   });
 }
-export function Answer({ text }: { text: string }) {
+export function Answer({
+  text,
+  renderChart,
+}: {
+  text: string;
+  renderChart?: (text: string, i: number) => ReactNode;
+}) {
   let tokens: Token[];
   try {
     tokens = Lexer.lex(text);
@@ -356,6 +362,14 @@ export function Answer({ text }: { text: string }) {
               </View>
             </ScrollView>
           );
+        if (
+          t.type === "code" &&
+          /^echarts?$/i.test(t.lang ?? "") &&
+          renderChart
+        ) {
+          const chart = renderChart(t.text, i);
+          if (chart) return chart;
+        }
         if (t.type === "code")
           return (
             <Text

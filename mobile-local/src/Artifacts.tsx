@@ -1,10 +1,12 @@
+import { ChartView } from "./ChartView";
+import { parseChartBlock } from "./chartData";
 import { useState } from "react";
-import { Alert, Image, Linking, Pressable, Text, View } from "react-native";
+import { Alert, Image, Linking, Text, View } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import * as Sharing from "expo-sharing";
 import { FileText, Share2 } from "lucide-react-native";
-import { Button, Sheet, Row, s, c } from "./ui";
+import { Button, Sheet, Row, s } from "./ui";
 import type { Chart, Step, LocalFile } from "./workspace";
 import { chartCSV, wordDocument } from "./export";
 
@@ -24,54 +26,21 @@ async function share(file: LocalFile) {
     Alert.alert("导出失败", "请检查文件名和手机存储空间。");
   }
 }
-function ChartView({ data }: { data: Chart }) {
-  const [selected, select] = useState(-1);
-  const max = Math.max(1e-12, ...data.rows.map((r) => Math.abs(r.value)));
+function chartCard(data: Chart, ready: boolean, key: number) {
   return (
-    <View style={s.card}>
-      <Text style={s.h}>{data.title}</Text>
-      {data.rows.map(({ label, value }, i) => (
-        <Pressable
-          key={i}
-          onPress={() => select(i === selected ? -1 : i)}
-          style={{ gap: 4, paddingVertical: 5 }}
-        >
-          <View style={s.spread}>
-            <Text style={[s.body, s.grow]}>{label}</Text>
-            <Text style={s.h}>
-              {value} {data.unit}
-            </Text>
-          </View>
-          <View style={{ backgroundColor: c.edge, height: 9, borderRadius: 6 }}>
-            <View
-              style={{
-                backgroundColor: value < 0 ? c.red : c.accent,
-                opacity: selected < 0 || selected === i ? 1 : 0.35,
-                height: 9,
-                borderRadius: 6,
-                width: `${(Math.abs(value) / max) * 100}%`,
-              }}
-            />
-          </View>
-          {i === selected && (
-            <Text style={s.small}>
-              绝对值为最大幅度的 {((Math.abs(value) / max) * 100).toFixed(1)}%
-            </Text>
-          )}
-        </Pressable>
-      ))}
-      <Button
-        icon={Share2}
-        onPress={() =>
-          void share({ path: "数据.csv", content: chartCSV(data) })
-        }
-      >
-        导出数据
-      </Button>
-    </View>
+    <ChartView
+      key={key}
+      data={data}
+      ready={ready}
+      download={() => void share({ path: "数据.csv", content: chartCSV(data) })}
+    />
   );
 }
-export function Artifacts({ steps }: { steps: Step[] }) {
+export function inlineChart(text: string, ready: boolean, key: number) {
+  const data = parseChartBlock(text);
+  return data ? chartCard(data, ready, key) : undefined;
+}
+export function Artifacts({ steps, ready }: { steps: Step[]; ready: boolean }) {
   const [preview, set] = useState<LocalFile>();
   return (
     <>
@@ -89,7 +58,7 @@ export function Artifacts({ steps }: { steps: Step[] }) {
             </Button>
           </View>
         ) : chart ? (
-          <ChartView key={i} data={chart} />
+          chartCard(chart, ready, i)
         ) : media ? (
           <View style={s.card} key={i}>
             {media.taskId ? (

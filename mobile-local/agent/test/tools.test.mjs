@@ -117,3 +117,103 @@ test("search and media require approval and only the current session can query v
   ])
     assert.ok(!ro.has(name));
 });
+
+test("only general chat can skip repeated search prompts, and the opt-out remains effective", async (t) => {
+  let sends = 0,
+    asks = 0;
+  t.mock.method(transport, "send", async () => {
+    sends++;
+    return Response.json({ organic: [] });
+  });
+  const call = (mode, autoSearch, name = "web_search") =>
+    mobileTools(
+      { keys: { chat: "test" }, mode, autoSearch, readOnly: false },
+      () => {},
+      new AbortController().signal,
+      async (action) => {
+        assert.equal(action, "confirm");
+        asks++;
+        return false;
+      },
+    )
+      .find((t) => t.name === name)
+      .call(name === "web_search" ? { query: "test" } : { prompt: "test" });
+  await call("chat");
+  await call("chat", true);
+  assert.equal(asks, 0);
+  await call("chat", false);
+  await call("expert", true);
+  await call("team", true);
+  await call("chat", true, "generateImage");
+  assert.equal(asks, 4);
+  assert.equal(sends, 2);
+});
+test("ECharts tool validates series, supports legacy rows and isolates rendering from untrusted options", async () => {
+  const { renderChart, renderInput } = await import("../src/charts.ts");
+  const { parseChartBlock, pieAllowed } =
+    await import("../../src/chartData.ts");
+  const chart = {
+    title: "趋势",
+    rows: [
+      { label: "一月", value: 10 },
+      { label: "二月", value: 22 },
+    ],
+  };
+  const actions = [];
+  const tool = registry(async (name, payload) => {
+    actions.push(payload);
+    return "已显示";
+  }).get("show_chart");
+  assert.equal(await tool.call(chart), "已显示");
+  assert.match(
+    await tool.call({
+      ...chart,
+      type: "pie",
+      rows: [{ label: "负", value: -1 }],
+    }),
+    /错误/,
+  );
+  assert.match(
+    await tool.call({
+      ...chart,
+      additionalSeries: [{ name: "计划", values: [3] }],
+    }),
+    /错误/,
+  );
+  assert.equal(actions.length, 1);
+  for (const type of ["line", "area", "bar", "pie"]) {
+    const r = renderChart(
+      renderInput.parse({ width: 305, chart: { ...chart, type } }),
+    );
+    assert.match(r.xml, /<svg /);
+    assert.match(r.xml, /<path /);
+    assert.doesNotMatch(r.xml, /<style|NaN|undefined/);
+    if (type !== "pie") {
+      assert.equal(r.positions.length, 2);
+      assert.ok(r.positions[1] > r.positions[0]);
+      assert.match(r.xml, /一月/);
+    }
+  }
+  const raw = JSON.stringify({
+    title: { text: "趋势" },
+    xAxis: { data: ["一月", "二月"] },
+    series: [
+      { name: "去年", type: "line", data: [10, 22] },
+      { name: "今年", type: "line", data: [23, 30] },
+    ],
+    graphic: { image: "https://example.org/x" },
+  });
+  const data = parseChartBlock(raw);
+  assert.ok(!pieAllowed(data));
+  assert.equal(data.additionalSeries[0].values[1], 30);
+  assert.match(chartCSV(data), /"去年","今年"\r\n"一月",10,23/);
+  assert.doesNotMatch(
+    renderChart({ chart: data, width: 310 }).xml,
+    /example.org/,
+  );
+  assert.equal(
+    parseChartBlock('{"series":{"type":"scatter","data":[1]}}'),
+    undefined,
+  );
+  assert.equal(parseChartBlock("alert(1)"), undefined);
+});

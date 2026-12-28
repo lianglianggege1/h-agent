@@ -1,3 +1,4 @@
+import { renderChart, renderInput } from "./charts.ts";
 import { Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { generateKeyPairSync, privateDecrypt } from "node:crypto";
@@ -49,6 +50,7 @@ async function receive(raw: string) {
         version: process.version,
         publicKey: pair.publicKey.export({ type: "spki", format: "pem" }),
       };
+    else if (op === "chart") data = renderChart(renderInput.parse(args));
     else if (op === "tools") {
       const readOnly = z.boolean().parse(args);
       const catalog = mobileTools(
