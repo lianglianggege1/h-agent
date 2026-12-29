@@ -7,7 +7,6 @@ import {
   Platform,
   Linking,
   Switch,
-  Pressable,
 } from "react-native";
 import { Bell, ShieldCheck, Trash2 } from "lucide-react-native";
 import {
@@ -29,7 +28,7 @@ import {
   runs,
 } from "./storage";
 import { runPhone } from "./phone";
-import { Button, Sheet, Icon, Row, s, c } from "./ui";
+import { Button, Tabs, Sheet, Icon, Row, s, c } from "./ui";
 
 const names = Object.keys(phoneTools) as PhoneName[];
 type Tool = { name: string; description: string };
@@ -64,37 +63,14 @@ export function ToolCenter({ close }: { close: () => void }) {
       : catalog.filter((t) => !isPhone(t.name));
   return (
     <Sheet title="工具授权中心" close={close}>
-      <View
-        style={{
-          flexDirection: "row",
-          padding: 3,
-          borderRadius: 14,
-          backgroundColor: c.edge,
+      <Tabs
+        labels={["手机", "其他工具", "快捷指令", "记录"]}
+        value={tab}
+        select={(i) => {
+          setTab(i);
+          search("");
         }}
-      >
-        {["手机", "其他工具", "快捷指令", "记录"].map((t, i) => (
-          <Pressable
-            key={t}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: i === tab }}
-            style={{
-              flex: 1,
-              alignItems: "center",
-              paddingVertical: 10,
-              borderRadius: 11,
-              backgroundColor: tab === i ? c.white : "transparent",
-            }}
-            onPress={() => {
-              setTab(i);
-              search("");
-            }}
-          >
-            <Text style={[s.small, { color: tab === i ? c.accent : c.muted }]}>
-              {t}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      />
       {tab < 2 && (
         <>
           <Text style={s.sub}>
@@ -292,7 +268,7 @@ export function ReminderPanel() {
     }
   }
   return (
-    <View style={s.card}>
+    <View style={[s.card, { paddingVertical: 6 }]}>
       <Row
         icon={Bell}
         label="新建提醒"

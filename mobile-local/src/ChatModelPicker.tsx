@@ -1,76 +1,95 @@
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { Cloud, Cpu, Waypoints } from "lucide-react-native";
-import { c, s } from "./ui";
+import {
+  ChevronDown,
+  Cloud,
+  Cpu,
+  Settings2,
+  Waypoints,
+} from "lucide-react-native";
+import { c, s, ChoiceMenu, Row } from "./ui";
 import type { Backend } from "../shared/qwen";
 
 const options = [
   {
     id: "auto",
     title: "智能判断",
-    label: "智能判断，由本机选择处理方式",
+    detail: "由本机 Qwen 决定是否交给 MiniMax 处理",
     icon: Waypoints,
   },
-  { id: "local", title: "Qwen3-4B", label: "仅本机 Qwen3-4B", icon: Cpu },
-  { id: "cloud", title: "MiniMax-M4", label: "仅云端 MiniMax-M4", icon: Cloud },
+  { id: "local", title: "Qwen3-4B", detail: "仅用本机模型回答", icon: Cpu },
+  {
+    id: "cloud",
+    title: "MiniMax-M4",
+    detail: "通过网络发送给云端模型",
+    icon: Cloud,
+  },
 ] as const;
+
 export function ChatModelPicker({
   value,
   disabled,
   select,
+  settings,
 }: {
   value: Backend;
   disabled: boolean;
   select: (next: Backend) => void;
+  settings: () => void;
 }) {
+  const [visible, show] = useState(false);
+  const { title, icon: Glyph } = options.find((o) => o.id === value)!;
   return (
-    <View
-      accessibilityRole="radiogroup"
-      style={{
-        flexDirection: "row",
-        gap: 3,
-        backgroundColor: c.pale,
-        borderRadius: 18,
-        padding: 3,
-      }}
-    >
-      {options.map(({ id, title, label, icon: Icon }) => {
-        const active = id === value;
-        const color = active ? c.accent : c.muted;
-        return (
-          <Pressable
-            key={id}
-            accessibilityRole="radio"
-            accessibilityLabel={label}
-            accessibilityState={{ checked: active, disabled }}
-            disabled={disabled}
-            onPress={() => select(id)}
-            style={({ pressed }) => ({
-              flex: 1,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-              minHeight: 36,
-              paddingHorizontal: 4,
-              borderRadius: 15,
-              backgroundColor: active ? c.white : "transparent",
-              opacity: pressed ? 0.55 : 1,
-            })}
-          >
-            <Icon size={14} color={color} />
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[
-                s.small,
-                { color, fontWeight: active ? "700" : "500", flexShrink: 1 },
-              ]}
-            >
-              {title}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={"选择模型，当前为" + title}
+        disabled={disabled}
+        onPress={() => show(true)}
+        style={({ pressed }) => [
+          s.row,
+          {
+            minHeight: 42,
+            flexShrink: 1,
+            gap: 6,
+            opacity: disabled || pressed ? 0.5 : 1,
+          },
+        ]}
+      >
+        <Glyph size={16} color={c.muted} />
+        <Text
+          style={[
+            s.sub,
+            { fontSize: 14, fontWeight: "500", color: c.ink, flexShrink: 1 },
+          ]}
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+        <ChevronDown size={14} color={c.muted} />
+      </Pressable>
+      {visible && (
+        <ChoiceMenu
+          title="对话模型"
+          items={options}
+          value={value}
+          close={() => show(false)}
+          select={(v) => {
+            show(false);
+            select(v);
+          }}
+        >
+          <View style={s.divider} />
+          <Row
+            label="模型设置"
+            icon={Settings2}
+            onPress={() => {
+              show(false);
+              settings();
+            }}
+          />
+        </ChoiceMenu>
+      )}
+    </>
   );
 }

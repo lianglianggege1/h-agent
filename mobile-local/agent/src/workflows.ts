@@ -26,6 +26,7 @@ export type Generate = (
   role: string,
   task: string,
   options?: {
+    child?: keyof typeof experts | keyof typeof roles;
     publish?: boolean;
     tools?: "read" | "all" | "deliver";
     schema?: Record<string, unknown>;
@@ -166,7 +167,7 @@ export async function workflows(
                 generate(
                   name + "。" + description + "仅完成本次委派，不再转派。",
                   task,
-                  { tools: "read" },
+                  { tools: "read", child: role },
                 ),
             };
           }),
@@ -225,6 +226,7 @@ export async function workflows(
               generate(
                 name + "。" + rule + "近期上下文只用于理解本轮请求。",
                 text,
+                { child: k },
               ),
           };
         }),

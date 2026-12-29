@@ -37,7 +37,7 @@ export function ModelCard() {
         Q4_K_M · 2.50 GB · {enabled ? "智能混合" : "云端模式"}
       </Text>
       <Text style={s.sub}>
-        启动后可在聊天框上方选择智能判断、仅本机或云端。智能判断可能将问题自动发送给
+        启动后，点输入框里的模型名称，选择智能判断、仅本机或云端。智能判断可能将问题自动发送给
         MiniMax。停止后释放内存，保留模型文件。
       </Text>
       {["missing", "downloading", "checkingFile"].includes(phase) && (

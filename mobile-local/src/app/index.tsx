@@ -1,3 +1,4 @@
+import { ownerFor } from "../library";
 import { ChatModelPicker } from "../ChatModelPicker";
 import type { Backend } from "../../shared/qwen";
 import { ToolCenter, ReminderPanel } from "../ToolCenter";
@@ -8,7 +9,6 @@ import {
   StyleSheet,
   AppState,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -23,9 +23,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { randomUUID } from "expo-crypto";
 import {
-  MessagesSquare,
-  Compass,
-  Layers,
+  MessageCircle,
+  Bot,
+  ListChecks,
   Library,
   Settings2,
   History,
@@ -52,7 +52,18 @@ import {
 } from "lucide-react-native";
 import { Directory, Welcome, Activity } from "../Assistants";
 import { type Approval, approvals, canUseTool } from "../../shared/agents";
-import { Button, Icon, Row, Sheet, c, icons, Logo, s, Answer } from "../ui";
+import {
+  Button,
+  Icon,
+  Row,
+  Tabs,
+  Sheet,
+  c,
+  icons,
+  Logo,
+  s,
+  Answer,
+} from "../ui";
 import {
   agents,
   autoSearch,
@@ -87,13 +98,21 @@ import { start, rpc, importKeys, credentials } from "../runtime";
 import { Settings } from "../Settings";
 import { Artifacts, inlineChart } from "../Artifacts";
 import { toolHost } from "../host";
-import { Resources } from "../Documents";
+import { Resources, type Collection } from "../Documents";
 
 const sections = ["对话", "智能体", "任务", "资源"];
-const nav = [MessagesSquare, Compass, Layers, Library];
+const nav = [MessageCircle, Bot, ListChecks, Library];
 
 type Panel =
-  "access" | "settings" | "history" | "mode" | "attach" | "tools" | "";
+  | Collection
+  | "access"
+  | "settings"
+  | "keys"
+  | "history"
+  | "mode"
+  | "attach"
+  | "tools"
+  | "";
 function Steps({ message: m }: { message: Message }) {
   const [open, set] = useState(false);
   if (!m.steps.length) return null;
@@ -132,6 +151,7 @@ function initial() {
 }
 export default function Home() {
   const [tab, setTab] = useState(0);
+  const [taskView, viewTasks] = useState(0);
   const [panel, open] = useState<Panel>("");
   const [session, setSession] = useState<Session | undefined>(initial);
   const [mode, setMode] = useState<Mode>(session?.mode ?? "chat");
@@ -143,7 +163,7 @@ export default function Home() {
   const profiles = resources().filter((r) => r.kind === "提示词");
   const title =
     profiles.find((r) => r.id === promptId && r.enabled)?.title ??
-    agents[mode][0];
+    (promptId ? "已停用的个人助手" : agents[mode][0]);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const pendingAnswer = useRef<((ok: boolean) => void) | undefined>(undefined);
   const [request, ask] = useState<{
@@ -177,7 +197,7 @@ export default function Home() {
     choose(next);
     if (session) saveSessionModel(session.id, next);
     if (next === "cloud") {
-      if (!configured) open("settings");
+      if (!configured) open("keys");
     } else if (!qwen.enabled) {
       if (qwen.phase === "stopped")
         void startModel().catch(() => open("settings"));
@@ -293,13 +313,20 @@ export default function Home() {
   }
   async function send(retry = false, explicit?: string) {
     if (lock.current || !ready) return;
+    if (promptId && !profiles.some((p) => p.id === promptId && p.enabled)) {
+      Alert.alert(
+        "个人助手已停用",
+        "请到资源页启用对应提示词，或选择其他助手开启新会话。",
+      );
+      return;
+    }
     const text = retry
       ? thread.at(-2)?.text?.trim()
       : (explicit ?? draft.trim());
     if (!text) return;
     if (switching) return;
     if (backend === "cloud" ? !configured : !qwen.enabled) {
-      open("settings");
+      open(backend === "cloud" ? "keys" : "settings");
       return;
     }
     lock.current = true;
@@ -387,6 +414,7 @@ export default function Home() {
       attach(undefined);
       refresh();
       const handleTool = toolHost(
+        ownerFor(mode, promptId),
         msg,
         retry ? thread.slice(0, -1) : thread,
         attached,
@@ -490,22 +518,41 @@ export default function Home() {
       refresh();
     }
   }
-  function approval(id: string, text: string) {
+  function assistantName(h: Session) {
     return (
-      <View style={[s.card, { borderColor: "#98CFC0", borderWidth: 1 }]}>
+      profiles.find((r) => r.id === h.promptId)?.title ??
+      (h.promptId ? "已移除的个人助手" : agents[h.mode][0])
+    );
+  }
+  function approval(id: string, text: string, owner?: Session) {
+    return (
+      <View style={[s.card, { borderColor: c.edge, borderWidth: 1 }]}>
         <View style={s.row}>
           <Brain size={18} color={c.accent} />
           <Text style={s.h}>保存为长期记忆？</Text>
         </View>
+        {owner && (
+          <Text style={s.small}>
+            {assistantName(owner)} · {owner.title}
+          </Text>
+        )}
         <Text selectable style={s.body}>
           {text}
         </Text>
-        <Text style={s.sub}>保存后，助手可按需检索这条记忆。</Text>
+        <Text style={s.sub}>
+          写入本次对话所属助手的
+          MEMORY.md。启用后会用于后续提问，云端处理时会发送给模型。
+        </Text>
         <View style={s.row}>
           <Button
             primary
             onPress={() => {
-              decide(id, true);
+              try {
+                decide(id, true);
+              } catch (error) {
+                Alert.alert("记忆未保存", String(error));
+                return;
+              }
               refresh();
             }}
           >
@@ -535,10 +582,7 @@ export default function Home() {
     setTab(0);
     open("");
   }
-  const [group, setGroup] = useState("全部");
-  const assistants = (
-    <Directory initial={panel === "mode" ? group : "全部"} pick={pick} />
-  );
+  const assistants = <Directory pick={pick} />;
   const onlyRead = (
     <View style={[s.card, s.spread]}>
       <View style={s.grow}>
@@ -548,6 +592,7 @@ export default function Home() {
         </Text>
       </View>
       <Switch
+        accessibilityLabel="只读探索"
         value={readOnly}
         onValueChange={(v) => {
           if (session) jump(undefined, mode, v, promptId);
@@ -562,32 +607,23 @@ export default function Home() {
   );
   const welcome = (
     <Welcome
-      title={title}
+      suggest={!promptId && !draft.trim() && !attached}
       mode={mode}
       approval={permission}
       setApproval={(a) => {
         setPermission(a);
         read(a === "EXPLORE");
       }}
-      pick={pick}
       fill={(t) => {
         write(t);
         input.current?.focus();
       }}
-      open={(g) => {
-        setGroup(g);
-        open("mode");
-      }}
-      docs={() => setTab(3)}
     />
   );
   return (
     <SafeAreaView style={s.fill}>
       <StatusBar style="dark" />
-      <KeyboardAvoidingView
-        style={s.grow}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView style={s.grow} behavior="padding">
         <View style={s.head}>
           {tab === 0 ? (
             <>
@@ -597,21 +633,27 @@ export default function Home() {
                 onPress={() => open("history")}
               />
               <Pressable
-                onPress={() => {
-                  setGroup("全部");
-                  open("mode");
-                }}
-                style={[s.row, { gap: 6, flexShrink: 1 }]}
+                accessibilityRole="button"
+                accessibilityLabel={"切换助手，当前为" + title}
+                onPress={() => open("mode")}
+                style={[s.row, { gap: 5, flexShrink: 1, minHeight: 44 }]}
               >
-                <Text numberOfLines={1} style={[s.h, { flexShrink: 1 }]}>
-                  {title}
-                  {mode === "team" && session
-                    ? " · " + approvals[permission]
-                    : readOnly
-                      ? " · 只读"
-                      : ""}
-                </Text>
-                <ChevronDown color={c.muted} size={16} />
+                <View style={{ alignItems: "center", flexShrink: 1 }}>
+                  {session && (
+                    <Text numberOfLines={1} style={s.h}>
+                      {session.title}
+                    </Text>
+                  )}
+                  <Text numberOfLines={1} style={session ? s.sub : s.h}>
+                    {title}
+                    {mode === "team" && session
+                      ? " · " + approvals[permission]
+                      : readOnly
+                        ? " · 只读"
+                        : ""}
+                  </Text>
+                </View>
+                <ChevronDown color={c.muted} size={15} />
               </Pressable>
               <Icon
                 icon={SquarePen}
@@ -622,11 +664,21 @@ export default function Home() {
           ) : (
             <>
               <Text style={[s.title, { marginLeft: 4 }]}>{sections[tab]}</Text>
-              <Icon
-                icon={Settings2}
-                label="设置"
-                onPress={() => open("settings")}
-              />
+              {tab === 1 ? (
+                <Icon
+                  icon={Wrench}
+                  label="工具箱"
+                  onPress={() => open("tools")}
+                />
+              ) : tab === 2 ? (
+                <View style={{ height: 42 }} />
+              ) : (
+                <Icon
+                  icon={Settings2}
+                  label="模型设置"
+                  onPress={() => open("settings")}
+                />
+              )}
             </>
           )}
         </View>
@@ -639,7 +691,17 @@ export default function Home() {
           <>
             <ScrollView
               ref={scroll}
-              contentContainerStyle={[s.pad, { paddingTop: 3 }]}
+              style={s.grow}
+              contentContainerStyle={[
+                s.pad,
+                thread.length
+                  ? { paddingTop: 12, gap: 22 }
+                  : {
+                      flexGrow: 1,
+                      justifyContent: "center",
+                      paddingBottom: keyboard ? 10 : 54,
+                    },
+              ]}
               keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => {
                 stick.current = false;
@@ -658,18 +720,18 @@ export default function Home() {
                   scroll.current?.scrollTo({ y: 0, animated: false });
               }}
             >
-              {!thread.length && welcome}
+              {!thread.length && !keyboard && welcome}
               {thread.map((m, i) =>
                 m.role === "user" ? (
                   <View
                     key={m.id}
                     style={{
-                      maxWidth: "92%",
+                      maxWidth: "88%",
                       alignSelf: "flex-end",
-                      backgroundColor: c.mint,
+                      backgroundColor: c.bubble,
                       paddingHorizontal: 15,
                       paddingVertical: 11,
-                      borderRadius: 19,
+                      borderRadius: 15,
                       borderBottomRightRadius: 4,
                     }}
                   >
@@ -680,7 +742,7 @@ export default function Home() {
                 ) : (
                   <View key={m.id} style={{ gap: 12, paddingBottom: 8 }}>
                     <View style={s.row}>
-                      <Logo size={27} />
+                      <Logo size={23} />
                       <Text numberOfLines={1} style={[s.h, { flexShrink: 1 }]}>
                         {title}
                       </Text>
@@ -740,7 +802,7 @@ export default function Home() {
                     <Artifacts steps={m.steps} ready={ready} />
                     {m.state === "pending" && approval(m.id, m.proposal)}
                     {m.state === "saved" && (
-                      <Text style={s.small}>已保存到记忆</Text>
+                      <Text style={s.small}>已保存到长期记忆 · MEMORY.md</Text>
                     )}
                     {m.state === "denied" && <Text style={s.sub}>未保存</Text>}
                     {!!m.error && (
@@ -794,11 +856,6 @@ export default function Home() {
               )}
             </ScrollView>
             <View style={{ paddingHorizontal: 14, paddingBottom: 10, gap: 6 }}>
-              <ChatModelPicker
-                value={backend}
-                disabled={!!busy || switching}
-                select={selectBackend}
-              />
               {backend !== "cloud" && (!qwen.enabled || switching) && (
                 <Pressable onPress={() => open("settings")}>
                   <Text style={s.small}>
@@ -821,52 +878,51 @@ export default function Home() {
                   />
                 </View>
               )}
-              <View
-                style={[
-                  s.card,
-                  s.row,
-                  {
-                    borderWidth: 1,
-                    padding: 7,
-                    gap: 3,
-                    alignItems: "flex-end",
-                    borderRadius: 26,
-                  },
-                ]}
-              >
-                <Icon
-                  icon={Plus}
-                  label="添加资料"
-                  onPress={() => open("attach")}
-                />
+              <View style={[s.card, { padding: 8, gap: 4, borderRadius: 18 }]}>
                 <TextInput
                   style={{
-                    flex: 1,
+                    paddingHorizontal: 10,
                     fontSize: 16,
                     color: c.ink,
                     minHeight: 42,
                     maxHeight: 135,
-                    paddingTop: 11,
+                    paddingTop: 9,
                     paddingBottom: 9,
                   }}
-                  placeholderTextColor="#748B85"
+                  placeholderTextColor={c.muted}
                   selectionColor={c.accent}
                   multiline
                   maxLength={30000}
                   ref={input}
-                  placeholder={"发消息给" + title + "…"}
+                  placeholder="输入消息…"
+                  accessibilityLabel={"发消息给" + title}
                   value={draft}
                   onChangeText={write}
                 />
-                <Icon
-                  icon={busy ? Square : ArrowUp}
-                  label={busy ? "停止" : "发送"}
-                  active
-                  onPress={() => {
-                    if (busy) interrupt(busy);
-                    else void send();
-                  }}
-                />
+                <View style={[s.row, { gap: 8 }]}>
+                  <Icon
+                    icon={Plus}
+                    label="添加资料或工具"
+                    onPress={() => open("attach")}
+                  />
+                  <ChatModelPicker
+                    value={backend}
+                    disabled={!!busy || switching}
+                    select={selectBackend}
+                    settings={() => open("settings")}
+                  />
+                  <View style={s.grow} />
+                  <Icon
+                    disabled={!busy && (!draft.trim() || !ready || switching)}
+                    icon={busy ? Square : ArrowUp}
+                    label={busy ? "停止" : "发送"}
+                    active
+                    onPress={() => {
+                      if (busy) interrupt(busy);
+                      else void send();
+                    }}
+                  />
+                </View>
               </View>
             </View>
           </>
@@ -876,81 +932,103 @@ export default function Home() {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={s.pad}
           >
-            {tab === 1 && (
-              <>
-                {assistants}
-                <View style={s.card}>
-                  <Row
-                    icon={ShieldCheck}
-                    label="工具授权中心"
-                    detail="手机权限、快捷指令与调用记录"
-                    onPress={() => open("access")}
-                  />
-                </View>
-
-                {onlyRead}
-                <Row
-                  icon={Wrench}
-                  label={"工具箱 · " + tools.length}
-                  detail="查看当前模式可用工具"
-                  onPress={() => open("tools")}
-                />
-              </>
-            )}
+            {tab === 1 && assistants}
             {tab === 2 && (
               <>
-                <ReminderPanel />
-                <Text style={s.h}>待审批 · {tasks.length}</Text>
-                {tasks.map((t) => (
-                  <View key={t.id}>{approval(t.id, t.proposal)}</View>
-                ))}
-                {!tasks.length && (
-                  <View style={[s.card, s.row]}>
-                    <ShieldCheck size={24} color={c.accent} />
+                <Tabs
+                  labels={[
+                    "最近运行",
+                    tasks.length ? "待审批 " + tasks.length : "待审批",
+                    "提醒",
+                  ]}
+                  value={taskView}
+                  select={viewTasks}
+                />
+                {taskView === 2 && <ReminderPanel />}
+                {taskView === 1 &&
+                  (tasks.length ? (
+                    tasks.map((t) => (
+                      <View key={t.id}>
+                        {approval(
+                          t.id,
+                          t.proposal,
+                          history.find((h) => h.id === t.sid),
+                        )}
+                      </View>
+                    ))
+                  ) : (
                     <Text style={s.sub}>没有待确认的操作</Text>
+                  ))}
+                {taskView === 0 && (
+                  <View style={history.length ? [s.card, s.group] : undefined}>
+                    {history.map((h) => {
+                      const last = messages(h.id).at(-1);
+                      return (
+                        <Row
+                          key={h.id}
+                          icon={icons[h.mode]}
+                          label={h.title}
+                          detail={
+                            (last?.status === "busy"
+                              ? "运行中"
+                              : last?.status === "failed"
+                                ? "已中断"
+                                : "已完成") +
+                            " · " +
+                            assistantName(h) +
+                            " · " +
+                            new Date(h.updated).toLocaleString()
+                          }
+                          onPress={() => jump(h)}
+                        />
+                      );
+                    })}
+                    {!history.length && (
+                      <Text style={s.sub}>
+                        发起对话后，可在这里查看执行记录。
+                      </Text>
+                    )}
                   </View>
                 )}
-                <Text style={s.h}>最近运行</Text>
-                <View style={s.card}>
-                  {history.map((h) => {
-                    const last = messages(h.id).at(-1);
-                    return (
-                      <Row
-                        key={h.id}
-                        icon={icons[h.mode]}
-                        label={h.title}
-                        detail={
-                          (last?.status === "busy"
-                            ? "运行中"
-                            : last?.status === "failed"
-                              ? "已中断"
-                              : "已完成") +
-                          " · " +
-                          (profiles.find((r) => r.id === h.promptId)?.title ??
-                            agents[h.mode][0]) +
-                          " · " +
-                          new Date(h.updated).toLocaleString()
-                        }
-                        onPress={() => jump(h)}
-                      />
-                    );
-                  })}
-                  {!history.length && (
-                    <Text style={s.sub}>
-                      发起对话后，可在这里查看执行记录。
-                    </Text>
-                  )}
-                </View>
               </>
             )}
             {tab === 3 && (
-              <Resources
-                refresh={refresh}
-                attach={(r) => {
-                  attach(r);
-                  setTab(0);
-                }}
-              />
+              <>
+                <Resources
+                  kind={
+                    panel === "知识" || panel === "提示词" || panel === "文档"
+                      ? panel
+                      : undefined
+                  }
+                  choose={(k) => open(k ?? "")}
+                  mode={mode}
+                  promptId={promptId}
+                  refresh={refresh}
+                  attach={(r) => {
+                    attach(r);
+                    open("");
+                    setTab(0);
+                  }}
+                />
+                <View style={{ gap: 8 }}>
+                  <Text style={s.section}>工具</Text>
+                  <View style={[s.card, s.group]}>
+                    <Row
+                      icon={Wrench}
+                      label="工具箱"
+                      meta={tools.length + " 项可用"}
+                      onPress={() => open("tools")}
+                    />
+                    <View style={s.divider} />
+                    <Row
+                      icon={ShieldCheck}
+                      label="工具授权中心"
+                      detail="手机权限、快捷指令与调用记录"
+                      onPress={() => open("access")}
+                    />
+                  </View>
+                </View>
+              </>
             )}
           </ScrollView>
         )}
@@ -972,15 +1050,18 @@ export default function Home() {
                 style={{
                   flex: 1,
                   alignItems: "center",
-                  gap: 5,
-                  paddingVertical: 3,
+                  gap: 4,
+                  paddingVertical: 4,
                 }}
-                onPress={() => setTab(i)}
+                onPress={() => {
+                  if (i === 2 && tab !== 2) viewTasks(tasks.length ? 1 : 0);
+                  setTab(i);
+                }}
               >
                 <Glyph
                   size={22}
                   color={tab === i ? c.accent : c.muted}
-                  strokeWidth={tab === i ? 2.5 : 1.65}
+                  strokeWidth={tab === i ? 2.15 : 1.65}
                 />
                 <Text
                   style={[s.small, { color: i === tab ? c.accent : c.muted }]}
@@ -994,14 +1075,19 @@ export default function Home() {
         )}
       </KeyboardAvoidingView>
       {panel === "access" && <ToolCenter close={() => open("")} />}
-      {panel === "settings" && (
-        <Settings version={version} close={() => open("")} refresh={sync} />
+      {(panel === "settings" || panel === "keys") && (
+        <Settings
+          showKeys={panel === "keys"}
+          version={version}
+          close={() => open("")}
+          refresh={sync}
+        />
       )}
       {panel === "mode" && (
         <Sheet title="切换助手" close={() => open("")}>
           <Text style={s.sub}>切换助手或权限会开启新会话。</Text>
-          {assistants}
           {onlyRead}
+          {assistants}
           <Row
             icon={ShieldCheck}
             label="工具授权中心"
@@ -1039,8 +1125,7 @@ export default function Home() {
                     icon={Clock3}
                     label={h.title}
                     detail={
-                      (profiles.find((r) => r.id === h.promptId)?.title ??
-                        agents[h.mode][0]) +
+                      assistantName(h) +
                       " · " +
                       new Date(h.updated).toLocaleString()
                     }
@@ -1088,13 +1173,13 @@ export default function Home() {
       {panel === "attach" && (
         <Sheet title="加入本次对话" close={() => open("")}>
           <Text style={s.sub}>
-            选中的内容会随下一条问题发给模型，最多使用前 24,000 个字符。
+            下一条消息会把所选内容发给模型，最多发送前 24,000 个字符。
           </Text>
           <Button
             primary
             icon={ScanText}
             onPress={() => {
-              open("");
+              open("文档");
               setTab(3);
             }}
           >

@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import {
   X,
+  Check,
   ChevronRight,
   Sparkles,
   Car,
@@ -22,22 +23,21 @@ import {
   Compass,
   type LucideIcon,
 } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Lexer, type Token } from "marked";
 import { type Mode } from "./storage";
-import Svg, { Path } from "react-native-svg";
 
+// Match the desktop workspace shell and resource surfaces.
 export const c = {
-  bg: "#F6F7FB",
-  white: "#FFFFFF",
-  ink: "#191C32",
-  muted: "#69708A",
-  accent: "#5549D8",
-  mint: "#EDEBFF",
-  edge: "#EBEDF5",
-  red: "#A3362B",
-  pale: "#F0EFFB",
+  bg: "#FAF9F6",
+  white: "#FFFEFA",
+  ink: "#262720",
+  muted: "#6E6C62",
+  accent: "#A14932",
+  bubble: "#F0EAE0",
+  edge: "#DEDBD2",
+  red: "#AD382F",
+  pale: "#F1EFE9",
 };
 export const icons: Record<Mode, LucideIcon> = {
   rental: Car,
@@ -59,16 +59,19 @@ export const s = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
   },
-  pad: { padding: 18, gap: 14 },
+  pad: { padding: 18, paddingTop: 10, gap: 18 },
   card: {
     backgroundColor: c.white,
     padding: 16,
-    borderRadius: 20,
+    borderRadius: 14,
     borderColor: c.edge,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     gap: 10,
   },
-  title: { fontWeight: "700", fontSize: 25, letterSpacing: -0.6, color: c.ink },
+  group: { paddingVertical: 3, gap: 0 },
+  section: { fontSize: 14, color: c.muted, fontWeight: "500", marginLeft: 3 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.edge },
+  title: { fontWeight: "700", fontSize: 26, letterSpacing: -0.6, color: c.ink },
   h: { fontWeight: "600", fontSize: 16, color: c.ink, lineHeight: 23 },
   body: { fontSize: 16, color: c.ink, lineHeight: 25 },
   sub: { fontSize: 13, color: c.muted, lineHeight: 20 },
@@ -81,8 +84,8 @@ export const s = StyleSheet.create({
     color: c.ink,
     borderWidth: 1,
     borderColor: c.edge,
-    borderRadius: 14,
-    backgroundColor: "white",
+    borderRadius: 10,
+    backgroundColor: c.white,
   },
   icon: {
     width: 42,
@@ -90,7 +93,7 @@ export const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: c.pale,
-    borderRadius: 16,
+    borderRadius: 11,
   },
   pill: {
     flexDirection: "row",
@@ -100,11 +103,11 @@ export const s = StyleSheet.create({
     backgroundColor: c.pale,
     paddingHorizontal: 13,
     paddingVertical: 10,
-    borderRadius: 24,
+    borderRadius: 9,
   },
   head: {
     paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingVertical: 7,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -113,31 +116,30 @@ export const s = StyleSheet.create({
 });
 export function Logo({ size = 48 }: { size?: number }) {
   return (
-    <LinearGradient
-      colors={["#9184FF", "#5549D8", "#372AAC"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+    <View
+      accessible={false}
       style={{
-        height: size,
         width: size,
+        height: size,
+        backgroundColor: c.accent,
+        borderRadius: size * 0.25,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: size * 0.32,
       }}
     >
-      <Svg width={size * 0.78} height={size * 0.78} viewBox="0 0 60 60">
-        <Path
-          d="M13 16v28M47 16v28M13 34C25 34 35 26 47 26"
-          stroke="white"
-          strokeWidth={7}
-          strokeLinecap="round"
-        />
-        <Path
-          d="M30 5 Q31 14 40 15 Q31 16 30 25 Q29 16 20 15 Q29 14 30 5"
-          fill="#D7FF97"
-        />
-      </Svg>
-    </LinearGradient>
+      <Text
+        allowFontScaling={false}
+        style={{
+          color: "#F7F3EA",
+          fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+          fontSize: size * 0.58,
+          fontWeight: "700",
+          includeFontPadding: false,
+        }}
+      >
+        H
+      </Text>
+    </View>
   );
 }
 export function Icon({
@@ -145,15 +147,19 @@ export function Icon({
   label,
   onPress,
   active = false,
+  disabled = false,
 }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
   active?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
-      hitSlop={3}
+      hitSlop={2}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       accessibilityLabel={label}
       accessibilityRole="button"
       onPress={onPress}
@@ -161,7 +167,7 @@ export function Icon({
         s.icon,
         {
           backgroundColor: active ? c.accent : "transparent",
-          opacity: pressed ? 0.45 : 1,
+          opacity: disabled ? 0.4 : pressed ? 0.45 : 1,
         },
       ]}
     >
@@ -182,7 +188,7 @@ export function Button({
   disabled?: boolean;
   icon?: LucideIcon;
 }) {
-  const ink = primary ? c.white : c.accent;
+  const ink = primary ? c.white : c.ink;
   return (
     <Pressable
       disabled={disabled}
@@ -207,11 +213,13 @@ export function Row({
   icon: Icon,
   label,
   detail,
+  meta,
   onPress,
 }: {
   icon: LucideIcon;
   label: string;
   detail?: string;
+  meta?: string;
   onPress: () => void;
 }) {
   return (
@@ -220,12 +228,15 @@ export function Row({
       onPress={onPress}
       style={({ pressed }) => [
         s.row,
-        { paddingVertical: 9, opacity: pressed ? 0.5 : 1 },
+        {
+          minHeight: 54,
+          paddingVertical: 11,
+          gap: 13,
+          opacity: pressed ? 0.5 : 1,
+        },
       ]}
     >
-      <View style={s.icon}>
-        <Icon size={21} color={c.accent} />
-      </View>
+      <Icon size={20} color={c.ink} strokeWidth={1.7} />
       <View style={s.grow}>
         <Text style={s.h} numberOfLines={1}>
           {label}
@@ -236,8 +247,147 @@ export function Row({
           </Text>
         )}
       </View>
-      <ChevronRight color={c.muted} size={17} />
+      {!!meta && <Text style={s.sub}>{meta}</Text>}
+      <ChevronRight color={c.muted} size={16} />
     </Pressable>
+  );
+}
+export function Tabs({
+  labels,
+  value,
+  select,
+}: {
+  labels: string[];
+  value: number;
+  select: (tab: number) => void;
+}) {
+  return (
+    <View
+      style={[
+        s.row,
+        { backgroundColor: c.pale, padding: 3, gap: 2, borderRadius: 12 },
+      ]}
+    >
+      {labels.map((label, i) => (
+        <Pressable
+          key={i}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: i === value }}
+          style={{
+            flex: 1,
+            alignItems: "center",
+            paddingVertical: 11,
+            backgroundColor: i === value ? c.white : "transparent",
+            borderRadius: 9,
+          }}
+          onPress={() => select(i)}
+        >
+          <Text
+            style={[
+              s.sub,
+              {
+                fontSize: 14,
+                color: i === value ? c.accent : c.muted,
+                fontWeight: i === value ? "600" : "400",
+              },
+            ]}
+          >
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+export function ChoiceMenu<T extends string>({
+  title,
+  value,
+  items,
+  select,
+  close,
+  children,
+}: {
+  title: string;
+  value: T;
+  items: readonly {
+    id: T;
+    title: string;
+    detail?: string;
+    icon?: LucideIcon;
+  }[];
+  select: (value: T) => void;
+  close: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={close}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "flex-end",
+          backgroundColor: "#26272055",
+        }}
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={close}
+          accessibilityLabel="取消"
+          accessibilityRole="button"
+        />
+        <SafeAreaView
+          edges={["bottom", "left", "right"]}
+          style={{
+            backgroundColor: c.white,
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
+            maxHeight: "90%",
+          }}
+        >
+          <View style={s.head}>
+            <Text style={[s.h, { fontSize: 18 }]}>{title}</Text>
+            <Icon icon={X} label="关闭" onPress={close} />
+          </View>
+          <ScrollView
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {items.map(({ id, title: label, icon: Glyph, detail }) => (
+              <Pressable
+                key={id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: id === value }}
+                style={({ pressed }) => [
+                  s.row,
+                  {
+                    minHeight: 52,
+                    paddingVertical: 12,
+                    opacity: pressed ? 0.55 : 1,
+                  },
+                ]}
+                onPress={() => select(id)}
+              >
+                {Glyph && (
+                  <Glyph size={20} color={id === value ? c.accent : c.muted} />
+                )}
+                <View style={s.grow}>
+                  <Text
+                    style={[
+                      s.body,
+                      id === value && { color: c.accent, fontWeight: "600" },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                  {!!detail && <Text style={s.sub}>{detail}</Text>}
+                </View>
+                {value === id && <Check size={20} color={c.accent} />}
+              </Pressable>
+            ))}
+            {children}
+          </ScrollView>
+        </SafeAreaView>
+      </View>
+    </Modal>
   );
 }
 export function Sheet({
@@ -263,12 +413,14 @@ export function Sheet({
             : ["bottom", "left", "right"]
         }
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={s.grow}
-        >
+        <KeyboardAvoidingView behavior="padding" style={s.grow}>
           <View style={s.head}>
-            <Text style={[s.title, { fontSize: 21 }]}>{title}</Text>
+            <Text
+              numberOfLines={1}
+              style={[s.title, { fontSize: 21, flexShrink: 1 }]}
+            >
+              {title}
+            </Text>
             <Icon icon={X} onPress={close} label="关闭" />
           </View>
           <ScrollView
@@ -384,7 +536,7 @@ export function Answer({
               style={{
                 padding: 12,
                 backgroundColor: c.ink,
-                color: c.mint,
+                color: c.pale,
                 fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
                 fontSize: 13,
               }}

@@ -92,7 +92,7 @@ export async function request(
     headers: {
       Authorization: "Bearer " + key,
       ...(service === "TypeSafe Jev"
-        ? { "User-Agent": "HAgentLocal/0.4.0", Accept: "application/json" }
+        ? { "User-Agent": "HAgentLocal/0.5.0", Accept: "application/json" }
         : {}),
       ...(!multipart && body ? { "Content-Type": "application/json" } : {}),
       ...extra,

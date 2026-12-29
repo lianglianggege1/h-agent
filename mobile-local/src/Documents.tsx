@@ -1,3 +1,5 @@
+import {LibraryPanel} from './LibraryPanel'
+import type {Mode} from '../shared/agents'
 import {useState} from 'react'
 import {Text, View, TextInput, Alert, Image} from 'react-native'
 import {File, Paths} from 'expo-file-system'
@@ -15,26 +17,29 @@ import {
     Plus,
     FolderOpen,
     FileText,
-    Sparkles,
-    Brain,
-    Settings2
+    SquareTerminal
 } from 'lucide-react-native'
 import {s, c, Button, Icon, Sheet, Row} from './ui'
 import {db, putResource, resources, pages, putPage, type Resource, type Page} from './storage'
 import {rpc, native, credentials, type Block} from './runtime'
 
-const kinds = ['知识', '记忆', '提示词', '技能']
-const symbols = [BookMarked, Brain, Settings2, Sparkles]
+const kinds = ['知识', '提示词']
+const symbols = [BookMarked, SquareTerminal]
 const localPage = (id: string) => new File(Paths.document, 'page-' + id + '.png')
 
-export function Resources({attach, refresh}: { attach: (r: Resource) => void; refresh: () => void }) {
-    const [kind, choose] = useState('知识')
+export type Collection = '知识' | '提示词' | '文档'
+
+export function Resources({mode, promptId, attach, refresh, kind, choose}: {
+    mode: Mode; promptId?: string; attach: (r: Resource) => void; refresh: () => void
+    kind?: Collection; choose: (kind?: Collection) => void
+}) {
     const [edit, set] = useState<Resource>()
     const [filter, search] = useState('')
     const [page, select] = useState<Page>()
     const [status, show] = useState('')
-    const list = resources().filter(r => r.kind === kind && (r.title + r.body).toLowerCase().includes(filter.toLowerCase()))
-    const create = (name = kind, title = '', body = '') => set({id: randomUUID(), kind: name, title, body, enabled: 0})
+    const entries = resources()
+    const list = entries.filter(r => r.kind === kind && (r.title + r.body).toLowerCase().includes(filter.toLowerCase()))
+    const create = (name: string, title = '', body = '') => set({id: randomUUID(), kind: name, title, body, enabled: 0})
 
     function save(p: Page) {
         putPage(p);
@@ -172,113 +177,140 @@ export function Resources({attach, refresh}: { attach: (r: Resource) => void; re
         }])
     }
 
-    return <>
+    function close() {
+        if (status) return
+        search('')
+        choose()
+    }
 
-        <View style={s.row}>{kinds.map(k => <Button key={k} primary={k === kind}
-                                                    onPress={() => choose(k)}>{k}</Button>)}</View>
-        <View style={s.card}><View style={s.spread}><Text style={s.h}>{kind}库</Text><Button icon={Plus} primary
-                                                                                             onPress={() => create()}>新建</Button></View>
-            <Text
-                style={s.sub}>{kind === '知识' ? '启用后会匹配问题并引用相关资料。也可以手动附到下一条消息。' : kind === '记忆' ? '启用的记忆会随提问发送给模型。' : '启用的指令会参与每次对话，仅支持文本。'}</Text>
-            <TextInput value={filter} onChangeText={search} style={s.field} placeholder={'搜索' + kind}
-                       placeholderTextColor={c.muted}/>
-            {list.map(item => <Row key={item.id} icon={symbols[kinds.indexOf(kind)]} label={item.title}
-                                   detail={(item.enabled ? '已启用 · ' : '本地 · ') + item.body}
-                                   onPress={() => set(item)}/>)}
-            {!list.length && <Text style={s.sub}>暂无{kind}</Text>}</View>
-        {kind === '知识' &&
-            <View style={s.card}><Text style={s.h}>文档与 OCR</Text><Text style={s.sub}>支持 TXT、Markdown、图片和
-                PDF。导入后可对照原图修订内容。</Text>
-                <View style={s.row}><Button disabled={!!status} icon={FileUp}
-                                            onPress={() => void pick()}>导入文件</Button><Button disabled={!!status}
-                                                                                                 icon={Camera}
-                                                                                                 onPress={() => void pick(true)}>拍摄</Button></View>
+    return <>
+        <View style={{gap: 8}}>
+            <Text style={s.section}>助手资料</Text>
+            <LibraryPanel mode={mode} attach={attach} refresh={refresh} promptId={promptId}/>
+        </View>
+        <View style={{gap: 8}}>
+            <Text style={s.section}>内容</Text>
+            <View style={[s.card, s.group]}>
+                <Row icon={BookMarked} label="知识库" meta={entries.filter(r => r.kind === '知识').length + ' 篇'}
+                     onPress={() => choose('知识')}/>
+                <View style={s.divider}/>
+                <Row icon={SquareTerminal} label="提示词" meta={entries.filter(r => r.kind === '提示词').length + ' 条'}
+                     onPress={() => choose('提示词')}/>
+                <View style={s.divider}/>
+                <Row icon={ScanText} label="文档与 OCR" meta={pages().length + ' 页'}
+                     onPress={() => choose('文档')}/>
+            </View>
+        </View>
+        {kind && <Sheet title={kind === '文档' ? '文档与 OCR' : kind === '知识' ? '知识库' : '提示词'} close={close}>
+            {kind === '文档' ? <>
+                <Text style={s.sub}>支持 TXT、Markdown、图片和 PDF。导入后可对照原图修订内容。</Text>
+                <View style={s.row}>
+                    <Button primary disabled={!!status} icon={FileUp} onPress={() => void pick()}>导入文件</Button>
+                    <Button disabled={!!status} icon={Camera} onPress={() => void pick(true)}>拍摄</Button>
+                </View>
                 {!!status && <Text style={s.small}>{status}</Text>}
-                {pages().map(p => <Row key={p.id} icon={FileText} label={p.name} detail={p.status}
-                                       onPress={() => select(p)}/>)}</View>}
-        {edit && <Sheet title={'编辑' + edit.kind} close={() => set(undefined)}>
-            <TextInput style={s.field} value={edit.title} placeholder="标题"
-                       onChangeText={title => set({...edit, title})}/>
-            <TextInput style={[s.field, {minHeight: 220, textAlignVertical: 'top'}]} value={edit.body}
-                       placeholder="内容" multiline onChangeText={body => set({...edit, body})}/>
-            <Button icon={Check} primary={!!edit.enabled} onPress={() => set({
-                ...edit,
-                enabled: 1 - edit.enabled
-            })}>{edit.enabled ? '已启用 · 可发给模型' : '仅保存到本机'}</Button>
-            <View style={s.row}><Button primary disabled={!edit.body.trim()} onPress={() => {
-                putResource({...edit, title: edit.title.trim() || edit.body.slice(0, 24)});
-                refresh();
-                choose(edit.kind);
-                set(undefined)
-            }}>保存</Button>
-                <Button disabled={!edit.body.trim()} icon={FolderOpen} onPress={() => {
-                    set(undefined);
-                    attach(edit)
-                }}>附到对话</Button>
-                <Icon label="分享" icon={FileUp} onPress={() => {
-                    const file = new File(Paths.cache, 'export-' + edit.id + '.md');
-                    file.write(edit.body);
-                    void Sharing.shareAsync(file.uri).catch(() => Alert.alert('分享失败'))
-                }}/>
-                <Icon label="删除" icon={Trash2}
-                      onPress={() => Alert.alert('删除此条内容？', '此操作无法撤销。', [{text: '取消'}, {
-                          text: '删除',
-                          style: 'destructive',
-                          onPress: () => {
-                              db.runSync('DELETE FROM resources WHERE id=?', edit.id);
-                              refresh();
-                              set(undefined)
-                          }
-                      }])}/></View>
-        </Sheet>}
-        {page && <Sheet title="核对文档" close={() => {
-            if (!status) select(undefined)
-        }}>
-            <Text style={s.h}>{page.name}</Text>
-            <Image source={{uri: localPage(page.id).uri}} resizeMode="contain"
-                   style={{height: 305, width: '100%', borderRadius: 12}}/>
-            <View style={s.spread}><Button primary disabled={!!status} icon={ScanText}
-                                           onPress={() => ask(page)}>{status || (page.job ? '续查结果' : page.blocks.length ? '重新识别全页' : '识别此页')}</Button>
-                <Icon label="移除页面" icon={Trash2} onPress={() => {
-                    if (!status) Alert.alert('移除页面？', '已导入知识库的内容会保留。', [{text: '取消'}, {
-                        text: '移除',
-                        style: 'destructive',
-                        onPress: () => {
-                            db.runSync('DELETE FROM pages WHERE id=?', page.id);
-                            const file = localPage(page.id);
-                            if (file.exists) file.delete();
-                            select(undefined);
-                            refresh()
-                        }
-                    }])
-                }}/></View>
-            {page.blocks.map((b, i) => {
-                const update = (fields: Partial<Block>) => save({
-                    ...page,
-                    blocks: page.blocks.map((v, j) => j === i ? {...b, ...fields} : v)
-                })
-                return <View key={i} style={s.card}><Text
-                    style={s.sub}>区块 {i + 1} · {b.score == null ? '请手动核对' : '复核分数 ' + Math.round(100 * b.score) + '%'}</Text>
-                    <TextInput style={s.field} editable={!status} multiline value={b.text}
-                               onChangeText={text => update({text, approved: false, score: null})}/>
-                    <View style={s.row}><Button primary={b.approved} disabled={!!status || !b.text.trim()}
-                                                onPress={() => update({approved: !b.approved})}>{b.approved ? '已通过' : '确认内容'}</Button>
-                        {b.region && <Button disabled={!!status} onPress={() => ask(page, i)}>局部重识别</Button>}
-                    </View></View>
-            })}
-            {!!page.blocks.length &&
-                <Button primary disabled={!!status || page.blocks.some(b => !b.approved)} onPress={() => {
-                    putResource({
-                        id: page.id,
-                        kind: '知识',
-                        title: page.name,
-                        body: page.blocks.map(b => b.text).join('\n\n'),
-                        enabled: 0
-                    })
-                    putPage({...page, status: '已加入知识库'});
+                {!!pages().length && <View style={[s.card, s.group]}>
+                    {pages().map(p => <Row key={p.id} icon={FileText} label={p.name} detail={p.status}
+                                           onPress={() => select(p)}/>)}
+                </View>}
+            </> : <>
+                <View style={s.row}>
+                    <TextInput value={filter} onChangeText={search} style={[s.field, s.grow]} placeholder={'搜索' + kind}
+                               placeholderTextColor={c.muted} clearButtonMode="while-editing"/>
+                    <Button icon={Plus} primary onPress={() => create(kind)}>新建</Button>
+                </View>
+                <Text style={s.sub}>{kind === '知识' ? '启用后助手可按需检索。也可以手动附到下一条消息。' : '启用后可从智能体目录选择个人助手。'}</Text>
+                {list.length ? <View style={[s.card, s.group]}>
+                    {list.map(item => <Row key={item.id} icon={symbols[kinds.indexOf(kind)]} label={item.title}
+                                           detail={(item.enabled ? '已启用 · ' : '本地 · ') + item.body}
+                                           onPress={() => set(item)}/>)}
+                </View> : <Text style={s.sub}>{filter ? '未找到匹配的内容' : '暂无' + kind}</Text>}
+            </>}
+            {edit && <Sheet title={'编辑' + edit.kind} close={() => set(undefined)}>
+                <TextInput style={s.field} value={edit.title} placeholder="标题"
+                           onChangeText={title => set({...edit, title})}/>
+                <TextInput style={[s.field, {minHeight: 220, textAlignVertical: 'top'}]} value={edit.body}
+                           placeholder="内容" multiline onChangeText={body => set({...edit, body})}/>
+                <Button icon={Check} primary={!!edit.enabled} onPress={() => set({
+                    ...edit,
+                    enabled: 1 - edit.enabled
+                })}>{edit.enabled ? '已启用 · 可发给模型' : '仅保存到本机'}</Button>
+                <View style={[s.row, {flexWrap: "wrap"}]}><Button primary disabled={!edit.body.trim()} onPress={() => {
+                    putResource({...edit, title: edit.title.trim() || edit.body.slice(0, 24)});
                     refresh();
-                    select(undefined)
-                }}>加入知识库</Button>}
+                    choose(edit.kind === '提示词' ? '提示词' : '知识');
+                    search('');
+                    set(undefined)
+                }}>保存</Button>
+                    <Button disabled={!edit.body.trim()} icon={FolderOpen} onPress={() => {
+                        set(undefined);
+                        attach(edit)
+                    }}>附到对话</Button>
+                    <Icon label="分享" icon={FileUp} onPress={() => {
+                        const file = new File(Paths.cache, 'export-' + edit.id + '.md');
+                        file.write(edit.body);
+                        void Sharing.shareAsync(file.uri).catch(() => Alert.alert('分享失败'))
+                    }}/>
+                    <Icon label="删除" icon={Trash2}
+                          onPress={() => Alert.alert('删除此条内容？', '此操作无法撤销。', [{text: '取消'}, {
+                              text: '删除',
+                              style: 'destructive',
+                              onPress: () => {
+                                  db.runSync('DELETE FROM resources WHERE id=?', edit.id);
+                                  refresh();
+                                  set(undefined)
+                              }
+                          }])}/></View>
+            </Sheet>}
+            {page && <Sheet title="核对文档" close={() => {
+                if (!status) select(undefined)
+            }}>
+                <Text style={s.h}>{page.name}</Text>
+                <Image source={{uri: localPage(page.id).uri}} resizeMode="contain"
+                       style={{height: 305, width: '100%', borderRadius: 12}}/>
+                <View style={s.spread}><Button primary disabled={!!status} icon={ScanText}
+                                               onPress={() => ask(page)}>{status || (page.job ? '续查结果' : page.blocks.length ? '重新识别全页' : '识别此页')}</Button>
+                    <Icon label="移除页面" icon={Trash2} onPress={() => {
+                        if (!status) Alert.alert('移除页面？', '已导入知识库的内容会保留。', [{text: '取消'}, {
+                            text: '移除',
+                            style: 'destructive',
+                            onPress: () => {
+                                db.runSync('DELETE FROM pages WHERE id=?', page.id);
+                                const file = localPage(page.id);
+                                if (file.exists) file.delete();
+                                select(undefined);
+                                refresh()
+                            }
+                        }])
+                    }}/></View>
+                {page.blocks.map((b, i) => {
+                    const update = (fields: Partial<Block>) => save({
+                        ...page,
+                        blocks: page.blocks.map((v, j) => j === i ? {...b, ...fields} : v)
+                    })
+                    return <View key={i} style={s.card}><Text
+                        style={s.sub}>区块 {i + 1} · {b.score == null ? '请手动核对' : '复核分数 ' + Math.round(100 * b.score) + '%'}</Text>
+                        <TextInput style={s.field} editable={!status} multiline value={b.text}
+                                   onChangeText={text => update({text, approved: false, score: null})}/>
+                        <View style={s.row}><Button primary={b.approved} disabled={!!status || !b.text.trim()}
+                                                    onPress={() => update({approved: !b.approved})}>{b.approved ? '已通过' : '确认内容'}</Button>
+                            {b.region && <Button disabled={!!status} onPress={() => ask(page, i)}>局部重识别</Button>}
+                        </View></View>
+                })}
+                {!!page.blocks.length &&
+                    <Button primary disabled={!!status || page.blocks.some(b => !b.approved)} onPress={() => {
+                        putResource({
+                            id: page.id,
+                            kind: '知识',
+                            title: page.name,
+                            body: page.blocks.map(b => b.text).join('\n\n'),
+                            enabled: 0
+                        })
+                        putPage({...page, status: '已加入知识库'});
+                        refresh();
+                        select(undefined)
+                    }}>加入知识库</Button>}
+            </Sheet>}
         </Sheet>}
     </>
 }

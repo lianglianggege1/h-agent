@@ -1,10 +1,12 @@
+import { openLibrary, ownerFor, type Owner } from "./library";
+import { systemSkills } from "./systemSkills";
 import type { Backend } from "../shared/qwen";
 import type { Step } from "./workspace";
 import { openDatabaseSync } from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
 import type { Block } from "./runtime";
 
-import { type Mode, type Approval } from "../shared/agents";
+import { experts, roles, type Mode, type Approval } from "../shared/agents";
 export { agents, type Mode } from "../shared/agents";
 export type Session = {
   id: string;
@@ -63,12 +65,15 @@ CREATE TABLE IF NOT EXISTS pages(id TEXT PRIMARY KEY,name TEXT,path TEXT,job TEX
 UPDATE messages SET status='failed',error='运行中断，可重试' WHERE status='busy';
 UPDATE pages SET status='待恢复' WHERE status='识别中';
 `);
+export const library = openLibrary(db);
 export const sessions = () =>
   db.getAllSync<Session>(
     "SELECT s.*,a.approval,a.promptId FROM sessions s LEFT JOIN session_agents a ON a.sid=s.id ORDER BY s.updated DESC",
   );
 export const resources = () =>
-  db.getAllSync<Resource>("SELECT * FROM resources ORDER BY rowid DESC");
+  db.getAllSync<Resource>(
+    "SELECT * FROM resources WHERE kind!='记忆' ORDER BY rowid DESC",
+  );
 export const pages = () =>
   db
     .getAllSync<Page & { blocks: string }>(
@@ -168,46 +173,61 @@ export function putPage(p: Page) {
     p.status,
   );
 }
-export function decide(id: string, accept: boolean) {
-  db.withTransactionSync(() => {
-    const row = db.getFirstSync<{ proposal: string }>(
-      "SELECT proposal FROM messages WHERE id=? AND state='pending' AND status='done'",
-      id,
-    );
-    if (!row) return;
-    if (accept)
-      putResource({
-        id,
-        kind: "记忆",
-        title: row.proposal.slice(0, 24),
-        body: row.proposal,
+export const decide = library.approve;
+export function unassigned() {
+  return db.getAllSync<Resource>(
+    "SELECT * FROM resources WHERE kind='记忆' ORDER BY rowid DESC",
+  );
+}
+export function availableResources(mode: Owner, kind: string) {
+  const rows = resources().filter((r) => r.enabled && r.kind === kind);
+  if (kind === "技能")
+    return [...rows, ...systemSkills.filter((r) => r.enabled)];
+  if (kind === "记忆") {
+    const file = library.memory(mode);
+    if (file.enabled && file.body.trim())
+      rows.unshift({
+        id: "memory-" + mode,
+        title: "MEMORY.md",
+        kind,
+        body: file.body,
         enabled: 1,
       });
-    db.runSync(
-      "UPDATE messages SET state=? WHERE id=?",
-      accept ? "saved" : "denied",
-      id,
-    );
-  });
+  }
+  return rows;
 }
 export function pending() {
   return db.getAllSync<{ sid: string; id: string; proposal: string }>(
     "SELECT sid,id,proposal FROM messages WHERE state='pending' AND status='done'",
   );
 }
-// The standard runtime requests memory and knowledge through tools. Only
-// explicitly attached material is put directly into the user context.
+// Only the current assistant’s enabled file is included across sessions.
 export function contextFor(mode: Mode, promptId?: string, attached?: Resource) {
   const rows = resources().filter((r) => r.enabled);
   const prompt =
     mode === "chat"
       ? rows.find((r) => r.kind === "提示词" && r.id === promptId)?.body
       : "";
+  const memory = library.visible(ownerFor(mode, promptId));
+  const childKeys =
+    mode === "team"
+      ? Object.keys(roles)
+      : mode === "expert"
+        ? Object.keys(experts)
+        : [];
+  const branches = Object.fromEntries(
+    childKeys.map((k) => [
+      k,
+      library.visible((mode + ":" + k) as Owner).slice(0, 4000),
+    ]),
+  );
   const skills =
     mode === "chat" || mode === "team"
-      ? rows.filter((r) => r.kind === "技能").map((r) => r.title)
+      ? availableResources(mode, "技能").map((r) => r.title)
       : [];
   return {
+    memory: memory.slice(0, 4000),
+    branches,
     context: attached
       ? "【" + attached.title + "】\n" + attached.body.slice(0, 24000)
       : "",

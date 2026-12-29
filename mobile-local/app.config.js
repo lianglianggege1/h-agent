@@ -3,14 +3,14 @@ module.exports = {
   icon: "./assets/icon.png",
   slug: "h-agent-local",
   scheme: "hagentlocal",
-  version: "0.4.0",
+  version: "0.5.0",
   platforms: ["ios", "android"],
   userInterfaceStyle: "light",
   ios: {
     bundleIdentifier: "com.hagent.local.ios",
     appleTeamId: process.env.APPLE_TEAM_ID,
     supportsTablet: false,
-    buildNumber: "5",
+    buildNumber: "6",
     infoPlist: {
       NSCalendarsFullAccessUsageDescription:
         "查询你指定日期的日程，确认后发送查询结果。",
@@ -29,7 +29,7 @@ module.exports = {
   android: {
     package: "com.hagent.local.android",
     allowBackup: false,
-    versionCode: 5,
+    versionCode: 6,
     blockedPermissions: ["android.permission.RECORD_AUDIO"],
   },
   plugins: [

@@ -42,6 +42,8 @@ export const chat = z.object({
       }),
     )
     .max(24),
+  branches: z.record(z.string(), z.string().max(4000)).default({}),
+  memory: z.string().max(4000).default(""),
   context: z.string().max(45000),
   prompt: z.string().max(5000),
   readOnly: z.boolean(),
@@ -159,6 +161,7 @@ export async function runChat(
 
   const generate: Generate = async (role, task, options = {}) => {
     const branch = !options.publish;
+    const memory = options.child ? input.branches[options.child] : input.memory;
     signal.throwIfAborted();
     const instructions = await ChatPromptTemplate.fromMessages([
       [
@@ -181,7 +184,9 @@ export async function runChat(
           ? "只读分析。"
           : "仅在用户明确要求记住信息时调用 save_note，待用户确认后才会保存。save_note 单独调用，置于最后。",
       prompt: options.publish ? input.prompt : "",
-      context: input.context,
+      context: [memory && "【MEMORY.md】\n" + memory, input.context]
+        .filter(Boolean)
+        .join("\n"),
     });
     let output = "";
     const model = new MiniMax(input.keys.chat, signal, (text) => {

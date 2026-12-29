@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Alert, Text, Pressable, View, TextInput } from "react-native";
-import { ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react-native";
+import {
+  CornerDownLeft,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  ShieldCheck,
+  ListFilter,
+} from "lucide-react-native";
 import {
   agents,
   modes,
@@ -10,24 +17,23 @@ import {
   type Work,
 } from "../shared/agents";
 import { resources, sessions, type Message } from "./storage";
-import { icons, Logo, Row, s, c, Button, Answer } from "./ui";
+import { ChoiceMenu, icons, Logo, Row, s, c, Button, Answer } from "./ui";
 
 export function Directory({
   pick,
-  initial,
 }: {
-  initial: string;
   pick: (mode: Mode, prompt?: string) => void;
 }) {
   const [query, search] = useState("");
-  const [filter, select] = useState(initial);
+  const [filter, select] = useState("全部");
+  const [filtering, show] = useState(false);
   const personal = resources()
     .filter((r) => r.kind === "提示词" && r.enabled)
     .map((r) => ({
       mode: "chat" as Mode,
       id: r.id,
       name: r.title,
-      detail: "个人提示词 · 关联知识库",
+      detail: "使用个人提示词和关联知识库",
       group: "个人助手",
     }));
   const rows = [
@@ -37,7 +43,7 @@ export function Directory({
       id: mode,
       name: agents[mode][0],
       detail: agents[mode][1],
-      group: mode === "chat" || mode === "team" ? "通用与协作" : "专业助手",
+      group: mode === "chat" || mode === "team" ? "通用与协作" : "领域专家",
     })),
   ].filter((a) =>
     [a.name, a.detail, agents[a.mode][2], agents[a.mode][3]]
@@ -48,7 +54,7 @@ export function Directory({
   const recent = Array.from(
     new Set(sessions().map((h) => h.promptId || h.mode)),
   ).flatMap((id) => rows.filter((a) => a.id === id));
-  const groups = ["个人助手", "通用与协作", "专业助手"];
+  const groups = ["个人助手", "通用与协作", "领域专家"];
   const visible =
     filter === "最近使用"
       ? [{ label: filter, items: recent }]
@@ -60,28 +66,54 @@ export function Directory({
           }));
   return (
     <View style={{ gap: 14 }}>
-      <TextInput
-        style={s.field}
-        value={query}
-        onChangeText={search}
-        placeholder="搜索助手、领域或能力"
-        placeholderTextColor={c.muted}
-        clearButtonMode="while-editing"
-      />
-      <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
-        {["全部", "最近使用", ...groups].map((g) => (
-          <Chip
-            key={g}
-            selected={filter === g}
-            label={g}
-            onPress={() => select(g)}
+      <View style={s.row}>
+        <View
+          style={[
+            s.field,
+            s.row,
+            s.grow,
+            { paddingVertical: 0, minHeight: 44 },
+          ]}
+        >
+          <Search size={17} color={c.muted} />
+          <TextInput
+            style={[s.grow, { fontSize: 15, color: c.ink, minHeight: 42 }]}
+            value={query}
+            onChangeText={search}
+            placeholder="搜索助手或领域"
+            placeholderTextColor={c.muted}
+            clearButtonMode="while-editing"
           />
-        ))}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={"筛选助手，当前为" + filter}
+          style={[s.row, { gap: 5, minHeight: 44 }]}
+          onPress={() => show(true)}
+        >
+          <ListFilter size={18} color={c.muted} />
+          <Text style={s.sub}>{filter}</Text>
+        </Pressable>
       </View>
+      {filtering && (
+        <ChoiceMenu
+          title="筛选助手"
+          value={filter}
+          items={["全部", "最近使用", ...groups].map((id) => ({
+            id,
+            title: id,
+          }))}
+          select={(id) => {
+            select(id);
+            show(false);
+          }}
+          close={() => show(false)}
+        />
+      )}
       {visible.every((g) => !g.items.length) && (
         <Text style={s.sub}>
-          {filter === "个人助手"
-            ? "在资源页添加并启用提示词，即可创建个人助手。"
+          {filter === "个人助手" && !personal.length
+            ? "在「资源」中添加并启用提示词，即可创建个人助手。"
             : "暂无匹配的助手"}
         </Text>
       )}
@@ -89,18 +121,20 @@ export function Directory({
         .filter((g) => g.items.length)
         .map(({ label, items }) => (
           <View key={label} style={{ gap: 7 }}>
-            <Text style={s.h}>{label}</Text>
-            <View style={[s.card, { gap: 0, paddingVertical: 6 }]}>
-              {items.map((r) => (
-                <Row
-                  key={r.id}
-                  label={r.name}
-                  icon={icons[r.mode]}
-                  detail={r.detail}
-                  onPress={() =>
-                    pick(r.mode, r.group === "个人助手" ? r.id : undefined)
-                  }
-                />
+            <Text style={s.section}>{label}</Text>
+            <View style={[s.card, s.group]}>
+              {items.map((r, i) => (
+                <View key={r.id}>
+                  {i > 0 && <View style={s.divider} />}
+                  <Row
+                    label={r.name}
+                    icon={icons[r.mode]}
+                    detail={r.detail}
+                    onPress={() =>
+                      pick(r.mode, r.group === "个人助手" ? r.id : undefined)
+                    }
+                  />
+                </View>
               ))}
             </View>
           </View>
@@ -108,120 +142,123 @@ export function Directory({
     </View>
   );
 }
-function Chip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      style={{
-        paddingHorizontal: 10,
-        paddingVertical: 10,
-        backgroundColor: selected ? c.mint : c.white,
-        borderRadius: 12,
-      }}
-      onPress={onPress}
-    >
-      <Text
-        style={{
-          fontSize: 13,
-          fontWeight: "600",
-          color: selected ? c.accent : c.muted,
-        }}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
+const approvalChoices = (Object.keys(approvals) as Approval[]).map((id) => ({
+  id,
+  title: approvals[id],
+}));
+const openings: Record<Mode, string> = {
+  chat: "今天想聊什么？",
+  team: "想一起完成什么？",
+  expert: "你遇到了什么问题？",
+  rental: "车辆出了什么状况？",
+  story: "想写个怎样的故事？",
+  bank: "模拟账户操作",
+  plan: "想先规划哪件事？",
+  evening: "今晚想怎么过？",
+};
 export function Welcome({
   mode,
-  title,
+  suggest,
   approval,
   setApproval,
-  pick,
   fill,
-  open,
-  docs,
 }: {
   mode: Mode;
-  title: string;
+  suggest: boolean;
   approval: Approval;
   setApproval: (a: Approval) => void;
-  pick: (m: Mode) => void;
   fill: (t: string) => void;
-  open: (group: string) => void;
-  docs: () => void;
 }) {
   const [, detail, , , first, second] = agents[mode];
+  const [choosing, show] = useState(false);
+  function choose(a: Approval) {
+    show(false);
+    if (a === "BYPASS") {
+      Alert.alert(
+        "完全放行？",
+        "本次会话将跳过普通工具审批。手机隐私、费用和系统授权仍需确认。",
+        [
+          { text: "取消", style: "cancel" },
+          { text: "确认", onPress: () => setApproval(a) },
+        ],
+      );
+    } else setApproval(a);
+  }
   return (
-    <View style={{ gap: 17, paddingTop: 18 }}>
-      <View style={[s.row, { gap: 7 }]}>
-        {(["chat", "team", "expert"] as const).map((key, i) => (
-          <Chip
-            key={key}
-            selected={
-              key === mode || (i === 2 && mode !== "chat" && mode !== "team")
-            }
-            label={i === 2 ? "领域专家 ⌄" : agents[key][0]}
-            onPress={() => (i === 2 ? open("专业助手") : pick(key))}
-          />
-        ))}
-      </View>
-      <View style={{ gap: 9, paddingVertical: 6 }}>
-        <Logo size={52} />
-        <Text style={s.title}>{title}</Text>
-        <Text style={s.sub}>
-          {mode === "team"
-            ? "描述目标和交付要求。需要批准的操作会在这里显示。"
-            : detail}
+    <View style={{ paddingHorizontal: 10, paddingVertical: 20 }}>
+      <View style={[s.row, { gap: 9, marginBottom: 20 }]}>
+        <Logo size={32} />
+        <Text
+          style={{
+            fontSize: 17,
+            color: c.ink,
+            fontWeight: "600",
+            letterSpacing: -0.4,
+          }}
+        >
+          H Agent Local
         </Text>
       </View>
-      {mode === "team" && (
-        <View style={{ gap: 8 }}>
-          <Text style={s.h}>批准模式</Text>
-          <View style={[s.row, { flexWrap: "wrap", gap: 7 }]}>
-            {(Object.keys(approvals) as Approval[]).map((a) => (
-              <Chip
-                key={a}
-                selected={approval === a}
-                label={approvals[a]}
-                onPress={() =>
-                  a === "BYPASS"
-                    ? Alert.alert(
-                        "完全放行？",
-                        "本次会话将跳过普通工具审批。手机隐私、费用和系统授权仍需确认。",
-                        [
-                          { text: "取消", style: "cancel" },
-                          { text: "确认", onPress: () => setApproval(a) },
-                        ],
-                      )
-                    : setApproval(a)
-                }
-              />
-            ))}
-          </View>
-        </View>
+      <Text style={[s.title, { fontSize: 28, lineHeight: 39 }]}>
+        {openings[mode]}
+      </Text>
+      {mode !== "chat" && (
+        <Text style={[s.sub, { fontSize: 15, lineHeight: 23, marginTop: 6 }]}>
+          {mode === "team"
+            ? "说说目标和交付要求。需要你批准的操作会在这里显示。"
+            : detail}
+        </Text>
       )}
-      <View style={{ gap: 9 }}>
-        {[first, second].map((t) => (
-          <Pressable key={t} style={[s.card, s.row]} onPress={() => fill(t)}>
-            <Text style={[s.body, s.grow]}>{t}</Text>
-            <ArrowUpRight size={17} color={c.muted} />
+      {mode === "team" && (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={"批准模式，" + approvals[approval]}
+            style={[s.row, { gap: 6, minHeight: 44, alignSelf: "flex-start" }]}
+            onPress={() => show(true)}
+          >
+            <ShieldCheck size={16} color={c.accent} />
+            <Text style={[s.small, { fontSize: 14 }]}>
+              {approvals[approval]}
+            </Text>
+            <ChevronDown size={15} color={c.accent} />
           </Pressable>
-        ))}
-      </View>
-      {mode === "chat" && (
-        <View style={s.row}>
-          <Button onPress={() => open("个人助手")}>选择个人助手</Button>
-          <Button onPress={docs}>知识库与文档</Button>
+          {choosing && (
+            <ChoiceMenu
+              title="批准模式"
+              value={approval}
+              items={approvalChoices}
+              select={choose}
+              close={() => show(false)}
+            />
+          )}
+        </>
+      )}
+      {suggest && (
+        <View style={{ marginTop: 24 }}>
+          {[first, second].map((t) => (
+            <View key={t}>
+              <View style={s.divider} />
+              <Pressable
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  s.row,
+                  { paddingVertical: 15, opacity: pressed ? 0.5 : 1 },
+                ]}
+                onPress={() => fill(t)}
+              >
+                <Text
+                  style={[
+                    s.grow,
+                    { color: c.ink, fontSize: 15, lineHeight: 23 },
+                  ]}
+                >
+                  {t}
+                </Text>
+                <CornerDownLeft size={16} color={c.muted} />
+              </Pressable>
+            </View>
+          ))}
         </View>
       )}
     </View>

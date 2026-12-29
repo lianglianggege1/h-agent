@@ -47,6 +47,12 @@ test("AgentScope parent delegates on demand and waits, children have read-only t
     assert.ok(!url.includes("typesafe"));
     const body = JSON.parse(options.body);
     const names = body.tools?.map((t) => t.name) ?? [];
+    const expected = names.includes("agent_spawn")
+      ? "MEM_PARENT"
+      : body.system.includes("任务规划师")
+        ? "MEM_PLANNER"
+        : "MEM_RESEARCH";
+    assert.deepEqual(body.system.match(/MEM_[A-Z]+/g), [expected]);
     calls++;
     if (calls === 1) {
       assert.ok(names.includes("agent_spawn"));
@@ -74,7 +80,18 @@ test("AgentScope parent delegates on demand and waits, children have read-only t
     );
     return stream(body.system.includes("任务规划师") ? "计划结果" : "调研结果");
   });
-  await runChat(input("team"), (e) => events.push(e), signal());
+  await runChat(
+    input("team", {
+      memory: "MEM_PARENT",
+      branches: {
+        planner: "MEM_PLANNER",
+        researcher: "MEM_RESEARCH",
+        reviewer: "MEM_REVIEW",
+      },
+    }),
+    (e) => events.push(e),
+    signal(),
+  );
   assert.equal(calls, 4);
   assert.equal(events.filter((e) => e.work?.status === "done").length, 2);
   assert.deepEqual(

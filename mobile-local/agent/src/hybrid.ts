@@ -225,6 +225,11 @@ export async function runHybrid(
           (options.publish ? input.prompt : ""),
         [
           "历史：" + history,
+          "记忆（仅供参考）：" +
+            (options.child
+              ? (input.branches[options.child] ?? "")
+              : input.memory
+            ).slice(0, 500),
           "资料：" + input.context,
           "本次工具结果：" + result,
           "用户：" + task,

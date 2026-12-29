@@ -8,7 +8,7 @@ import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { native, rpc, credentials, type Event, type Block } from "./runtime";
 import {
-  resources,
+  availableResources,
   pages,
   putResource,
   putPage,
@@ -25,6 +25,7 @@ import {
 } from "./workspace";
 
 export function toolHost(
+  mode: import("./library").Owner,
   message: Message,
   history: Message[],
   attached: Resource | undefined,
@@ -152,7 +153,7 @@ export function toolHost(
           : action === "memory_search"
             ? "记忆"
             : "知识";
-        const items = resources().filter((r) => r.enabled && r.kind === kind);
+        const items = availableResources(mode, kind);
         if (a.id) {
           const item = items.find((r) => r.id === a.id);
           return item
