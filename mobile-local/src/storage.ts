@@ -1,22 +1,19 @@
+import type { Backend } from "../shared/qwen";
 import type { Step } from "./workspace";
 import { openDatabaseSync } from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
 import type { Block } from "./runtime";
 
-export const agents = {
-  chat: ["通用助手", "回答问题、整理资料，记住重要信息"],
-  expert: ["专家路由", "Jev 为问题匹配合适的专家"],
-  team: ["协作助手", "分配给多位专家，分别分析后汇总"],
-  plan: ["计划助手", "拆解目标、梳理优先级和执行步骤"],
-  story: ["故事创作", "构思情节，指定文风时由 Jev 复核"],
-} as const;
-export type Mode = keyof typeof agents;
+import { type Mode, type Approval } from "../shared/agents";
+export { agents, type Mode } from "../shared/agents";
 export type Session = {
   id: string;
   title: string;
   mode: Mode;
   updated: number;
   readonly: number;
+  approval?: Approval;
+  promptId?: string;
 };
 export type Message = {
   id: string;
@@ -48,8 +45,17 @@ export const db = openDatabaseSync("local.db");
 db.execSync(`
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS tool_access(name TEXT PRIMARY KEY,policy TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS shortcuts(name TEXT PRIMARY KEY,link TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS device_runs(name TEXT,created INTEGER,status TEXT);
+CREATE TABLE IF NOT EXISTS reminders(id TEXT PRIMARY KEY,title TEXT,due INTEGER,kind TEXT);
 CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,title TEXT NOT NULL,mode TEXT,updated INTEGER,readonly INTEGER);
+CREATE TABLE IF NOT EXISTS session_agents(sid TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,approval TEXT NOT NULL,promptId TEXT);
+CREATE TABLE IF NOT EXISTS session_models(
+  sid TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  backend TEXT NOT NULL CHECK(backend IN ('local','cloud','auto'))
+);
 CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,sid TEXT REFERENCES sessions(id) ON DELETE CASCADE,role TEXT,text TEXT,steps TEXT,proposal TEXT,state TEXT,status TEXT,error TEXT);
 CREATE INDEX IF NOT EXISTS history ON messages(sid);
 CREATE TABLE IF NOT EXISTS resources(id TEXT PRIMARY KEY,kind TEXT,title TEXT,body TEXT,enabled INTEGER);
@@ -58,7 +64,9 @@ UPDATE messages SET status='failed',error='运行中断，可重试' WHERE statu
 UPDATE pages SET status='待恢复' WHERE status='识别中';
 `);
 export const sessions = () =>
-  db.getAllSync<Session>("SELECT * FROM sessions ORDER BY updated DESC");
+  db.getAllSync<Session>(
+    "SELECT s.*,a.approval,a.promptId FROM sessions s LEFT JOIN session_agents a ON a.sid=s.id ORDER BY s.updated DESC",
+  );
 export const resources = () =>
   db.getAllSync<Resource>("SELECT * FROM resources ORDER BY rowid DESC");
 export const pages = () =>
@@ -67,6 +75,21 @@ export const pages = () =>
       "SELECT * FROM pages ORDER BY rowid DESC",
     )
     .map((p) => ({ ...p, blocks: JSON.parse(p.blocks) as Block[] }));
+export function sessionModel(sid?: string) {
+  return sid
+    ? db.getFirstSync<{ backend: Backend }>(
+        "SELECT backend FROM session_models WHERE sid=?",
+        sid,
+      )?.backend
+    : undefined;
+}
+export function saveSessionModel(sid: string, backend: Backend) {
+  db.runSync(
+    "INSERT OR REPLACE INTO session_models(sid,backend) VALUES(?,?)",
+    sid,
+    backend,
+  );
+}
 export function messages(sid: string) {
   return db
     .getAllSync<Omit<Message, "steps"> & { steps: string }>(
@@ -79,22 +102,34 @@ export function createSession(
   mode: Mode,
   readonly: boolean,
   text: string,
+  approval: Approval,
+  promptId?: string,
 ): Session {
   const s = {
     id: randomUUID(),
     title: text.slice(0, 30),
     updated: Date.now(),
     mode,
+    approval,
+    promptId,
     readonly: Number(readonly),
   };
-  db.runSync(
-    "INSERT INTO sessions VALUES(?,?,?,?,?)",
-    s.id,
-    s.title,
-    s.mode,
-    s.updated,
-    s.readonly,
-  );
+  db.withTransactionSync(() => {
+    db.runSync(
+      "INSERT INTO sessions VALUES(?,?,?,?,?)",
+      s.id,
+      s.title,
+      s.mode,
+      s.updated,
+      s.readonly,
+    );
+    db.runSync(
+      "INSERT INTO session_agents VALUES(?,?,?)",
+      s.id,
+      approval,
+      promptId ?? null,
+    );
+  });
   return s;
 }
 export function putMessage(m: Message) {
@@ -160,43 +195,29 @@ export function pending() {
     "SELECT sid,id,proposal FROM messages WHERE state='pending' AND status='done'",
   );
 }
-export function contextFor(text: string, attached?: Resource) {
+// The standard runtime requests memory and knowledge through tools. Only
+// explicitly attached material is put directly into the user context.
+export function contextFor(mode: Mode, promptId?: string, attached?: Resource) {
   const rows = resources().filter((r) => r.enabled);
-  const terms = Array.from(
-    new Set(text.toLowerCase().match(/[a-z0-9]{2,}|[\u3400-\u9fff]/g) ?? []),
-  ).slice(0, 100);
-  const relevant = rows
-    .filter((r) => r.kind === "知识" && r.id !== attached?.id)
-    .map((r) => ({
-      r,
-      n: terms.filter((t) => (r.title + r.body).toLowerCase().includes(t))
-        .length,
-    }))
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n)
-    .slice(0, 3)
-    .map((x) => x.r);
-  const refs = [
-    ...(attached ? [attached] : []),
-    ...rows
-      .filter((r) => r.kind === "记忆" && r.id !== attached?.id)
-      .slice(0, 12),
-    ...relevant,
-  ];
+  const prompt =
+    mode === "chat"
+      ? rows.find((r) => r.kind === "提示词" && r.id === promptId)?.body
+      : "";
+  const skills =
+    mode === "chat" || mode === "team"
+      ? rows.filter((r) => r.kind === "技能").map((r) => r.title)
+      : [];
   return {
-    context: refs
-      .map(
-        (r) =>
-          "【" +
-          r.title +
-          "】\n" +
-          r.body.slice(0, r === attached ? 24000 : 2500),
-      )
-      .join("\n")
-      .slice(0, 45000),
-    prompt: rows
-      .filter((r) => r.kind === "提示词" || r.kind === "技能")
-      .map((r) => r.body)
+    context: attached
+      ? "【" + attached.title + "】\n" + attached.body.slice(0, 24000)
+      : "",
+    prompt: [
+      prompt,
+      skills.length
+        ? "可用技能（需要时先 list_skills 再 read_skill）：" + skills.join("、")
+        : "",
+    ]
+      .filter(Boolean)
       .join("\n")
       .slice(0, 5000),
   };
@@ -213,5 +234,39 @@ export function setAutoSearch(value: boolean) {
   db.runSync(
     "INSERT OR REPLACE INTO preferences(key,value) VALUES('autoSearch',?)",
     Number(value),
+  );
+}
+
+export type Policy = "ask" | "allow" | "deny";
+export const policyFor = (tool: string) =>
+  db.getFirstSync<{ policy: Policy }>(
+    "SELECT policy FROM tool_access WHERE name=?",
+    tool,
+  )?.policy ?? "ask";
+export function savePolicy(tool: string, value: Policy) {
+  db.runSync("INSERT OR REPLACE INTO tool_access VALUES(?,?)", tool, value);
+}
+export const disabledTools = () =>
+  db
+    .getAllSync<{ name: string }>(
+      "SELECT name FROM tool_access WHERE policy='deny'",
+    )
+    .map((t) => t.name);
+export const shortcuts = () =>
+  db.getAllSync<{ name: string; link: string }>(
+    "SELECT * FROM shortcuts ORDER BY name",
+  );
+export const reminders = () =>
+  db.getAllSync<{ id: string; title: string; due: number; kind: string }>(
+    "SELECT * FROM reminders ORDER BY rowid DESC LIMIT 12",
+  );
+export const runs = () =>
+  db.getAllSync<{ name: string; created: number; status: string }>(
+    "SELECT * FROM device_runs ORDER BY rowid DESC LIMIT 12",
+  );
+export function logDevice(name: string, status: string) {
+  db.runSync("INSERT INTO device_runs VALUES(?,?,?)", name, Date.now(), status);
+  db.runSync(
+    "DELETE FROM device_runs WHERE rowid <= (SELECT MAX(rowid)-100 FROM device_runs)",
   );
 }

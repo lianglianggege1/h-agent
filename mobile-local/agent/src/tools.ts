@@ -1,3 +1,5 @@
+import { phoneTools, isPhone, type PhoneName } from "../../shared/phone.ts";
+import { deviceSchema } from "./device.ts";
 import { chartSpec, validateChart } from "./charts.ts";
 import type { Tool } from "@agentscope-ai/agentscope/tool";
 import { z } from "zod";
@@ -39,7 +41,13 @@ const responseSchema = z
   .passthrough();
 
 export function mobileTools(
-  input: { keys: Keys; readOnly: boolean; mode?: string; autoSearch?: boolean },
+  input: {
+    keys: Keys;
+    readOnly: boolean;
+    mode?: string;
+    autoSearch?: boolean;
+    disabled?: string[];
+  },
   emit: Emit,
   signal: AbortSignal,
   host: Host,
@@ -53,7 +61,7 @@ export function mobileTools(
     write = false,
     run: (args: z.infer<S>) => Promise<unknown> = (args) => host(name, args),
   ) {
-    if (write && input.readOnly) return;
+    if ((write && input.readOnly) || input.disabled?.includes(name)) return;
     tools.push({
       name,
       description,
@@ -72,7 +80,7 @@ export function mobileTools(
             type: "report",
             label:
               name + " · " + (text.startsWith("错误") ? "未完成" : "返回结果"),
-            text: text.slice(0, 900),
+            text: isPhone(name) ? undefined : text.slice(0, 900),
           });
           return text.slice(0, 16000);
         } catch (err) {
@@ -335,5 +343,9 @@ export function mobileTools(
       });
     },
   );
+  for (const name of Object.keys(phoneTools) as PhoneName[]) {
+    const [title, description, write] = phoneTools[name];
+    define(name, title + "。" + description, deviceSchema[name], write);
+  }
   return tools;
 }

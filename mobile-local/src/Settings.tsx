@@ -1,8 +1,10 @@
+import { ModelCard } from "./ModelCard";
 import { autoSearch, setAutoSearch } from "./storage";
 import { useState, useEffect } from "react";
 import { Alert, Text, TextInput, View, Switch } from "react-native";
 import { Button, Sheet, s, c } from "./ui";
-import { type Keys, credentials, saveCredentials, empty } from "./runtime";
+import { experts } from "../shared/agents";
+import { rpc, type Keys, credentials, saveCredentials, empty } from "./runtime";
 export function Settings({
   version,
   close,
@@ -12,6 +14,31 @@ export function Settings({
   close: () => void;
   refresh: () => void;
 }) {
+  const [testing, test] = useState(false);
+  const [decision, show] = useState("");
+  async function checkDecision() {
+    if (testing) return;
+    test(true);
+    show("");
+    try {
+      const result = await rpc<{
+        elapsed: number;
+        selected: (keyof typeof experts)[];
+      }>("testDecision", values.decision.trim());
+      show(
+        "连接成功 · " +
+          result.elapsed +
+          " ms · " +
+          (result.selected.map((k) => experts[k][0]).join("、") ||
+            "未激活专家") +
+          (result.elapsed > 2000 ? "。本次耗时超过常规路由的 2 秒限制。" : ""),
+      );
+    } catch (error) {
+      show(error instanceof Error ? error.message : "连接测试未完成");
+    } finally {
+      test(false);
+    }
+  }
   const [automatic, toggle] = useState(autoSearch);
   const [values, set] = useState<Keys>(empty);
   const [ready, loaded] = useState(false);
@@ -33,16 +60,46 @@ export function Settings({
     }
   }
   return (
-    <Sheet title="设置" close={close}>
+    <Sheet title="模型设置" close={close}>
+      <View style={s.card}>
+        <View style={s.spread}>
+          <Text style={s.h}>Jev 决策模型</Text>
+          <Button
+            disabled={!ready || testing || !values.decision.trim()}
+            onPress={() => void checkDecision()}
+          >
+            {testing ? "正在测试…" : "测试连接"}
+          </Button>
+        </View>
+        <Text style={s.sub}>
+          使用下方密钥和固定的 Java SSE 示例测试专家路由，不附带聊天记录。
+          {ready && !values.decision.trim()
+            ? "请在下方填写 TypeSafe 密钥。"
+            : ""}
+        </Text>
+        {!!decision && (
+          <Text
+            selectable
+            style={[
+              s.sub,
+              { color: decision.startsWith("连接成功") ? c.accent : c.red },
+            ]}
+          >
+            {decision}
+          </Text>
+        )}
+      </View>
+      <ModelCard />
       <View style={s.card}>
         <Text style={s.h}>本地运行环境</Text>
         <Text selectable style={s.sub}>
           {version} · SQLite
         </Text>
         <Text style={s.sub}>
-          对话与文件保存在本机。提问时会向 MiniMax
-          发送问题、最近对话和匹配的已启用资料。专家路由会向 TypeSafe
-          发送本轮问题，指定文风的故事还会发送生成内容用于评分。OCR
+          对话与文件保存在本机。云端处理时会向 MiniMax
+          发送问题、最近的云端对话、附件和按需检索的资料。本机处理的历史问答会被排除。专家路由会向
+          TypeSafe
+          发送本轮问题和最近六条云端消息，指定文风的故事还会发送生成内容用于评分。OCR
           会上传选定页面至 ModelBest。媒体生成会在确认后把提示词发送给
           MiniMax，可能产生费用。
         </Text>
@@ -86,7 +143,11 @@ export function Settings({
             autoCorrect={false}
             style={s.field}
             value={values[k]}
-            onChangeText={(v) => set({ ...values, [k]: v })}
+            editable={k !== "decision" || !testing}
+            onChangeText={(v) => {
+              if (k === "decision") show("");
+              set({ ...values, [k]: v });
+            }}
           />
         </View>
       ))}

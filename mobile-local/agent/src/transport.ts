@@ -29,6 +29,22 @@ export const transport = {
         { method: payload ? "POST" : "GET", headers, signal },
         (res) => {
           const status = res.statusCode ?? 500;
+          if (
+            status >= 400 &&
+            status <= 599 &&
+            url === "https://api.typesafe.ai/v1/systemone"
+          ) {
+            resolve(
+              new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+                status,
+                headers: {
+                  "content-type": res.headers["content-type"] ?? "",
+                  "cf-mitigated": String(res.headers["cf-mitigated"] ?? ""),
+                },
+              }),
+            );
+            return;
+          }
           if (status < 200 || status >= 300) {
             res.resume();
             resolve(

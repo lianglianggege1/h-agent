@@ -12,6 +12,10 @@ export type Chart = {
 };
 export type Media = { url?: string; taskId?: string; status?: string };
 export type Step = {
+  work?: import("../shared/agents").Work;
+  plan?: import("../shared/agents").Plan;
+  model?: "local" | "cloud" | "routing";
+  photos?: string[];
   label: string;
   text?: string;
   file?: LocalFile;

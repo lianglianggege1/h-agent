@@ -1,7 +1,7 @@
 import { ChartView } from "./ChartView";
 import { parseChartBlock } from "./chartData";
 import { useState } from "react";
-import { Alert, Image, Linking, Text, View } from "react-native";
+import { Alert, Image, Linking, Text, View, Pressable } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import * as Sharing from "expo-sharing";
@@ -41,11 +41,33 @@ export function inlineChart(text: string, ready: boolean, key: number) {
   return data ? chartCard(data, ready, key) : undefined;
 }
 export function Artifacts({ steps, ready }: { steps: Step[]; ready: boolean }) {
+  const [photo, showPhoto] = useState("");
   const [preview, set] = useState<LocalFile>();
   return (
     <>
-      {steps.map(({ file, chart, media }, i) =>
-        file ? (
+      {steps.map(({ file, chart, media, photos }, i) =>
+        photos ? (
+          <View key={i} style={s.card}>
+            <Text style={s.small}>仅本机 · 照片预览</Text>
+            <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+              {photos.map((n) => {
+                const f = new File(Paths.cache, n);
+                return f.exists ? (
+                  <Pressable key={n} onPress={() => showPhoto(f.uri)}>
+                    <Image
+                      source={{ uri: f.uri }}
+                      style={{ width: 82, height: 82, borderRadius: 10 }}
+                    />
+                  </Pressable>
+                ) : (
+                  <Text style={s.sub} key={n}>
+                    预览已过期
+                  </Text>
+                );
+              })}
+            </View>
+          </View>
+        ) : file ? (
           <View style={s.card} key={i}>
             <Row
               icon={FileText}
@@ -86,6 +108,15 @@ export function Artifacts({ steps, ready }: { steps: Step[]; ready: boolean }) {
             )}
           </View>
         ) : null,
+      )}
+      {!!photo && (
+        <Sheet title="本地照片" close={() => showPhoto("")}>
+          <Image
+            source={{ uri: photo }}
+            style={{ width: "100%", height: 420 }}
+            resizeMode="contain"
+          />
+        </Sheet>
       )}
       {preview && (
         <Sheet title={preview.path} close={() => set(undefined)}>

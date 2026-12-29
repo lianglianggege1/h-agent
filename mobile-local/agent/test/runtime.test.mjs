@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { PNG } from "pngjs";
 import { transport } from "../src/transport.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -53,7 +56,10 @@ test(
       width: 312,
     });
     assert.match(rendered.data.xml, /<svg /);
+    await verifyLocalQR(t, rpc);
     const catalog = (await rpc("tools", false)).data;
+    assert.equal(catalog.length, 45);
+    assert.equal((await rpc("tools", true)).data.length, 29);
     assert.equal(catalog.filter((t) => t.name === "save_note").length, 1);
     assert.ok(catalog.some((t) => t.name === "ocr_document"));
     assert.ok(
@@ -111,8 +117,10 @@ function sse(frames) {
   );
 }
 test("Jev threshold, parallel expert reports and split Chinese UTF-8", async (t) => {
-  assert.deepEqual(selectExperts({ plan: 0.599, risk: 0.6 }), ["risk"]);
-  assert.deepEqual(selectExperts({ plan: 0.4, risk: 0.3 }, true), ["plan"]);
+  assert.deepEqual(selectExperts({ technical: 0.599, medical: 0.6 }), [
+    "medical",
+  ]);
+  assert.deepEqual(selectExperts({ medical: 0.4, legal: 0.3 }), []);
   const seen = [];
   t.mock.method(transport, "send", async (url, options) => {
     const body = JSON.parse(options.body);
@@ -120,10 +128,9 @@ test("Jev threshold, parallel expert reports and split Chinese UTF-8", async (t)
       assert.equal(body.state.request, "测试");
       return Response.json({
         answers: {
-          tech: { noul: 0.88 },
-          risk: { noul: 0.6 },
-          plan: { noul: 0.2 },
-          writing: { noul: 0 },
+          technical: { noul: 0.88 },
+          medical: { noul: 0.6 },
+          legal: { noul: 0.2 },
         },
       });
     }
@@ -136,11 +143,11 @@ test("Jev threshold, parallel expert reports and split Chinese UTF-8", async (t)
     ]);
   });
   await runChat(
-    { ...params, mode: "team" },
+    { ...params, mode: "expert" },
     (e) => seen.push(e),
     new AbortController().signal,
   );
-  assert.equal(seen.filter((e) => e.type === "report").length, 2);
+  assert.equal(seen.filter((e) => e.work?.status === "done").length, 2);
   assert.deepEqual(
     seen.filter((e) => e.type === "delta").map((e) => e.text),
     ["模拟结果"],
@@ -308,3 +315,40 @@ test("AgentScope tools round trip through MiniMax with original ids, results and
   );
   assert.equal(seen.at(-1).text, "找到了。");
 });
+
+async function verifyLocalQR(t, rpc) {
+  const grid = `111111100101101111111
+100000101101001000001
+101110101100101011101
+101110100101001011101
+101110101000101011101
+100000101001101000001
+111111101010101111111
+000000001111100000000
+110100110110001110110
+010100010111010111011
+111111111000111000111
+001101010000001101011
+000101101101001110100
+000000001011111001000
+111111101110100110110
+100000100000000110000
+101110100110110110000
+101110101010100111011
+101110100111110111001
+100000101000110010000
+111111101101101111010`.split("\n");
+  const dir = await mkdtemp(tmpdir() + "/agent-qr-");
+  t.after(() => rm(dir, { recursive: true }));
+  const img = new PNG({ width: 232, height: 232 });
+  img.data.fill(255);
+  for (let y = 0; y < 232; y++)
+    for (let x = 0; x < 232; x++) {
+      const pos = (y * 232 + x) * 4;
+      if (grid[(y >> 3) - 4]?.[(x >> 3) - 4] === "1")
+        img.data.fill(0, pos, pos + 3);
+    }
+  const path = dir + "/code.png";
+  await writeFile(path, PNG.sync.write(img));
+  assert.equal((await rpc("decodeQR", path)).data, "H Agent Local");
+}

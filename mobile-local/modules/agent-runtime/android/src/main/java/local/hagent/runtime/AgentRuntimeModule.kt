@@ -23,7 +23,18 @@ class AgentRuntimeModule : Module() {
   private fun receive(line: String) = sendEvent("onMessage", mapOf("line" to line))
   override fun definition() = ModuleDefinition {
     Name("AgentRuntime")
+    AsyncFunction("modelDirectory") {
+      File(requireNotNull(appContext.reactContext).noBackupFilesDir, "Models").apply {
+        check(isDirectory || mkdirs())
+      }.absolutePath
+    }
     Events("onMessage")
+    AsyncFunction("device") { op: String, json: String, promise: expo.modules.kotlin.Promise ->
+      val context = requireNotNull(appContext.reactContext).applicationContext
+      thread(name="HAgentDevice") {
+        promise.resolve(PhoneTools.perform(context, op, json))
+      }
+    }
     AsyncFunction("page") { uri: String, index: Int ->
       val cache = requireNotNull(appContext.reactContext).cacheDir
       val file = File(requireNotNull(Uri.parse(uri).path)).canonicalFile

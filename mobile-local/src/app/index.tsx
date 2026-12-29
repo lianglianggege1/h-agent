@@ -1,3 +1,7 @@
+import { ChatModelPicker } from "../ChatModelPicker";
+import type { Backend } from "../../shared/qwen";
+import { ToolCenter, ReminderPanel } from "../ToolCenter";
+import { localTime, phoneTools, isPhone } from "../../shared/phone";
 import { useEffect, useRef, useState, useReducer } from "react";
 import {
   Alert,
@@ -32,7 +36,6 @@ import {
   Square,
   ChevronDown,
   ChevronRight,
-  ArrowUpRight,
   Brain,
   Share2,
   FileText,
@@ -47,15 +50,19 @@ import {
   Paperclip,
   Wrench,
 } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { Directory, Welcome, Activity } from "../Assistants";
+import { type Approval, approvals, canUseTool } from "../../shared/agents";
 import { Button, Icon, Row, Sheet, c, icons, Logo, s, Answer } from "../ui";
 import {
   agents,
   autoSearch,
+  disabledTools,
   sessions,
   resources,
   pages,
   createSession,
+  sessionModel,
+  saveSessionModel,
   db,
   putMessage,
   putResource,
@@ -68,7 +75,15 @@ import {
   type Message,
   type Session,
 } from "../storage";
-import { start, rpc, cancel, importKeys, credentials } from "../runtime";
+import {
+  startModel,
+  beginTurn,
+  finishTurn,
+  interrupt,
+  useQwen,
+  checkModel,
+} from "../qwen";
+import { start, rpc, importKeys, credentials } from "../runtime";
 import { Settings } from "../Settings";
 import { Artifacts, inlineChart } from "../Artifacts";
 import { toolHost } from "../host";
@@ -76,8 +91,9 @@ import { Resources } from "../Documents";
 
 const sections = ["对话", "智能体", "任务", "资源"];
 const nav = [MessagesSquare, Compass, Layers, Library];
-const modes = Object.keys(agents) as Mode[];
-type Panel = "settings" | "history" | "mode" | "attach" | "tools" | "";
+
+type Panel =
+  "access" | "settings" | "history" | "mode" | "attach" | "tools" | "";
 function Steps({ message: m }: { message: Message }) {
   const [open, set] = useState(false);
   if (!m.steps.length) return null;
@@ -120,13 +136,28 @@ export default function Home() {
   const [session, setSession] = useState<Session | undefined>(initial);
   const [mode, setMode] = useState<Mode>(session?.mode ?? "chat");
   const [readOnly, read] = useState(!!session?.readonly);
+  const [permission, setPermission] = useState<Approval>(
+    session?.approval ?? (readOnly ? "EXPLORE" : "DEFAULT"),
+  );
+  const [promptId, setPrompt] = useState(session?.promptId);
+  const profiles = resources().filter((r) => r.kind === "提示词");
+  const title =
+    profiles.find((r) => r.id === promptId && r.enabled)?.title ??
+    agents[mode][0];
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const pendingAnswer = useRef<((ok: boolean) => void) | undefined>(undefined);
+  const [request, ask] = useState<{
+    title: string;
+    text: string;
+    answer: (ok: boolean) => void;
+  }>();
   const [draft, write] = useState("");
   const [filter, search] = useState("");
   const [busy, run] = useState("");
   const [attached, attach] = useState<Resource>();
   const [version, versionSet] = useState("启动中");
   const [ready, connected] = useState(false);
-  const [tools, setTools] = useState<{ name: string; description: string }[]>(
+  const [catalog, setTools] = useState<{ name: string; description: string }[]>(
     [],
   );
   useEffect(() => {
@@ -135,6 +166,24 @@ export default function Home() {
         .then(setTools)
         .catch(() => setTools([]));
   }, [readOnly, ready]);
+  const qwen = useQwen();
+  const [choice, choose] = useState<Backend | undefined>(() =>
+    sessionModel(session?.id),
+  );
+  const backend = choice ?? (qwen.enabled ? "auto" : "cloud");
+  const switching = qwen.phase === "starting" || qwen.phase === "stopping";
+  function selectBackend(next: Backend) {
+    if (lock.current || switching) return;
+    choose(next);
+    if (session) saveSessionModel(session.id, next);
+    if (next === "cloud") {
+      if (!configured) open("settings");
+    } else if (!qwen.enabled) {
+      if (qwen.phase === "stopped")
+        void startModel().catch(() => open("settings"));
+      else open("settings");
+    }
+  }
   const [configured, setConfigured] = useState(false);
   const [issue, setIssue] = useState("");
   const [, refresh] = useReducer((n) => n + 1, 0);
@@ -172,6 +221,7 @@ export default function Home() {
         if (disposed) return;
         versionSet("Node.js " + v);
         connected(true);
+        void checkModel();
         void load();
         timer = setInterval(load, 4000);
       })
@@ -190,10 +240,22 @@ export default function Home() {
       hide.remove();
     };
   }, []);
+  const disabled = disabledTools();
+  const tools = catalog.filter(
+    (t) =>
+      canUseTool(mode, t.name) &&
+      !disabled.includes(t.name) &&
+      (backend !== "local" || isPhone(t.name)),
+  );
   const thread = session ? messages(session.id) : [];
   const history = sessions();
   const tasks = pending();
-  function jump(target?: Session, next: Mode = "chat", ro = false) {
+  function jump(
+    target?: Session,
+    next: Mode = "chat",
+    ro = false,
+    prompt?: string,
+  ) {
     if (lock.current) {
       Alert.alert("请先停止当前回答");
       return;
@@ -201,8 +263,14 @@ export default function Home() {
     open("");
     setTab(0);
     setSession(target);
+    choose(sessionModel(target?.id));
     setMode(target?.mode ?? next);
     read(target ? !!target.readonly : ro);
+    setPermission(
+      target?.approval ??
+        ((target ? target.readonly : ro) ? "EXPLORE" : "DEFAULT"),
+    );
+    setPrompt(target?.promptId ?? prompt);
     write("");
     attach(undefined);
     stick.current = true;
@@ -223,11 +291,14 @@ export default function Home() {
       },
     ]);
   }
-  async function send(retry = false) {
+  async function send(retry = false, explicit?: string) {
     if (lock.current || !ready) return;
-    const text = retry ? thread.at(-2)?.text?.trim() : draft.trim();
+    const text = retry
+      ? thread.at(-2)?.text?.trim()
+      : (explicit ?? draft.trim());
     if (!text) return;
-    if (!configured) {
+    if (switching) return;
+    if (backend === "cloud" ? !configured : !qwen.enabled) {
       open("settings");
       return;
     }
@@ -248,21 +319,49 @@ export default function Home() {
     };
     let tick: ReturnType<typeof setTimeout> | undefined;
     try {
-      const keys = await credentials();
-      const data = contextFor(text, attached);
-      const current = session ?? createSession(mode, readOnly, text);
+      beginTurn(id);
+      if (backend === "auto")
+        msg.steps.push({ label: "智能判断", model: "routing" });
+      if (backend === "local")
+        msg.steps.push({ label: "手动选择 · 仅本机", model: "local" });
+      if (choice === "cloud")
+        msg.steps.push({ label: "手动选择 · 云端", model: "cloud" });
+      const keys = backend === "local" ? {} : await credentials();
+      const data = contextFor(mode, promptId, attached);
+      const current =
+        session ?? createSession(mode, readOnly, text, permission, promptId);
       // A failed follow-up may already have created files or submitted a media task.
       // Carry those artifacts forward when replacing its error bubble.
       if (retry)
-        msg.steps = thread
-          .at(-1)!
-          .steps.filter((s) => s.file || s.removed || s.chart || s.media);
+        msg.steps.push(
+          ...thread
+            .at(-1)!
+            .steps.filter(
+              (s) => s.file || s.removed || s.chart || s.media || s.photos,
+            ),
+        );
       msg.sid = current.id;
-      const past = (retry ? thread.slice(0, -2) : thread)
-        .filter((m) => m.status === "done" && m.text)
-        .slice(-18)
-        .map((m) => ({ role: m.role, content: m.text.slice(0, 5000) }));
+      const previous = retry ? thread.slice(0, -2) : thread;
+      const past = previous
+        .flatMap((m, i) => {
+          const reply = previous[i + 1];
+          if (
+            m.role !== "user" ||
+            reply?.role !== "assistant" ||
+            reply.status !== "done" ||
+            !reply.text
+          )
+            return [];
+          const local = reply.steps.some((step) => step.model === "local");
+          return [m, reply].map((item) => ({
+            role: item.role,
+            content: item.text.slice(0, 5000),
+            local,
+          }));
+        })
+        .slice(-18);
       db.withTransactionSync(() => {
+        if (!session && choice) saveSessionModel(current.id, choice);
         db.runSync(
           "UPDATE sessions SET updated=? WHERE id=?",
           Date.now(),
@@ -296,14 +395,47 @@ export default function Home() {
           putMessage(msg);
           refresh();
         },
+        mode === "team" ? permission : undefined,
+        mode === "team"
+          ? (title, text) =>
+              new Promise<boolean>((resolve) => {
+                stick.current = true;
+                Keyboard.dismiss();
+                setTab(0);
+                open("");
+                pendingAnswer.current = resolve;
+                ask({
+                  title,
+                  text,
+                  answer: (ok) => {
+                    pendingAnswer.current = undefined;
+                    ask(undefined);
+                    resolve(ok);
+                  },
+                });
+              })
+          : undefined,
       );
+      const prior = thread.findLast((m) => m.steps.some((step) => step.plan));
+      const previousPlan = prior?.steps.findLast((step) => step.plan)?.plan;
+      const localPlan = prior?.steps.some((step) => step.model === "local");
       await rpc(
         "chat",
         {
           mode,
           text,
           history: past,
+          plan: mode === "plan" ? previousPlan : undefined,
+          planLocal: !!localPlan,
+          backend,
           autoSearch: autoSearch(),
+          clock:
+            localTime() +
+            " " +
+            new Date().toLocaleDateString("zh-CN", { weekday: "long" }) +
+            " " +
+            (Intl.DateTimeFormat().resolvedOptions().timeZone ?? ""),
+          disabled: disabledTools(),
           keys,
           readOnly,
           attachment: attached
@@ -317,9 +449,20 @@ export default function Home() {
             handleTool(e);
             return;
           }
-          if (e.type === "step" || e.type === "report")
-            msg.steps.push({ label: e.label!, text: e.text });
-          if (e.type === "delta") msg.text += e.text;
+          if (e.type === "step" || e.type === "report") {
+            if (e.plan) msg.steps = msg.steps.filter((step) => !step.plan);
+            msg.steps.push({
+              label: e.label!,
+              text: e.text,
+              model: e.model,
+              work: e.work,
+              plan: e.plan,
+            });
+          }
+          if (e.type === "delta")
+            msg.text = msg.steps.some((step) => step.model === "local")
+              ? e.text!
+              : msg.text + e.text!;
           if (e.type === "proposal") msg.proposal = e.text!;
           if (!tick)
             tick = setTimeout(() => {
@@ -336,6 +479,10 @@ export default function Home() {
       msg.error = err instanceof Error ? err.message : "请求失败";
       if (!msg.sid) Alert.alert("发送失败", msg.error);
     } finally {
+      pendingAnswer.current?.(false);
+      pendingAnswer.current = undefined;
+      ask(undefined);
+      finishTurn(id);
       clearTimeout(tick);
       lock.current = false;
       run("");
@@ -353,7 +500,7 @@ export default function Home() {
         <Text selectable style={s.body}>
           {text}
         </Text>
-        <Text style={s.sub}>保存后会在后续提问时提供给模型。</Text>
+        <Text style={s.sub}>保存后，助手可按需检索这条记忆。</Text>
         <View style={s.row}>
           <Button
             primary
@@ -376,18 +523,21 @@ export default function Home() {
       </View>
     );
   }
+  function pick(next: Mode, prompt?: string) {
+    if (lock.current) return;
+    if (session) {
+      jump(undefined, next, readOnly, prompt);
+      return;
+    }
+    setMode(next);
+    setPrompt(prompt);
+    setPermission(readOnly ? "EXPLORE" : "DEFAULT");
+    setTab(0);
+    open("");
+  }
+  const [group, setGroup] = useState("全部");
   const assistants = (
-    <View style={s.card}>
-      {modes.map((k) => (
-        <Row
-          key={k}
-          icon={icons[k]}
-          label={agents[k][0]}
-          detail={agents[k][1]}
-          onPress={() => jump(undefined, k, readOnly)}
-        />
-      ))}
-    </View>
+    <Directory initial={panel === "mode" ? group : "全部"} pick={pick} />
   );
   const onlyRead = (
     <View style={[s.card, s.spread]}>
@@ -400,98 +550,36 @@ export default function Home() {
       <Switch
         value={readOnly}
         onValueChange={(v) => {
-          if (session) jump(undefined, mode, v);
-          else read(v);
+          if (session) jump(undefined, mode, v, promptId);
+          else {
+            read(v);
+            setPermission(v ? "EXPLORE" : "DEFAULT");
+          }
         }}
         trackColor={{ true: c.accent }}
       />
     </View>
   );
   const welcome = (
-    <View style={{ gap: 20, paddingTop: 18 }}>
-      <LinearGradient
-        colors={["#E0F5ED", "#F5F7F6"]}
-        style={{ padding: 20, gap: 16, borderRadius: 28 }}
-      >
-        <View style={s.spread}>
-          <Logo size={56} />
-          <View style={[s.row, { gap: 6 }]}>
-            <View
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 4,
-                backgroundColor: ready ? c.accent : "#C47926",
-              }}
-            />
-            <Text style={s.small}>{ready ? "本机运行" : version}</Text>
-          </View>
-        </View>
-        <View style={{ gap: 6 }}>
-          <Text style={[s.title, { fontSize: 29 }]}>今天想完成什么？</Text>
-          <Text style={s.sub}>对话保存在本机 · 模型推理需要联网</Text>
-        </View>
-        {!configured && (
-          <Button primary icon={Settings2} onPress={() => open("settings")}>
-            配置模型
-          </Button>
-        )}
-      </LinearGradient>
-      <View style={{ gap: 10 }}>
-        {(
-          [
-            [
-              "team",
-              "拆解项目计划",
-              "让多位助手协作分析",
-              "请和多位专家一起规划一个新项目。先问我项目目标和时间。",
-            ],
-            [
-              "expert",
-              "找一位专家",
-              "按问题自动选择领域",
-              "请为我的问题匹配专家：",
-            ],
-          ] as const
-        ).map(([k, title, detail, prompt]) => {
-          const Glyph = icons[k];
-          return (
-            <Pressable
-              key={k}
-              style={[s.card, s.row]}
-              onPress={() => {
-                setMode(k);
-                write(prompt);
-              }}
-            >
-              <View
-                style={[
-                  s.icon,
-                  { backgroundColor: k === "team" ? c.mint : "#EFEAFB" },
-                ]}
-              >
-                <Glyph color={k === "team" ? c.accent : "#6D55AA"} size={22} />
-              </View>
-              <View style={s.grow}>
-                <Text style={s.h}>{title}</Text>
-                <Text style={s.sub}>{detail}</Text>
-              </View>
-              <ArrowUpRight color={c.muted} size={18} />
-            </Pressable>
-          );
-        })}
-        <Pressable style={[s.card, s.row]} onPress={() => setTab(3)}>
-          <View style={[s.icon, { backgroundColor: "#FCEFD9" }]}>
-            <ScanText color="#A76219" size={22} />
-          </View>
-          <View style={s.grow}>
-            <Text style={s.h}>读一份文档</Text>
-            <Text style={s.sub}>导入图片或扫描 PDF，核对识别结果</Text>
-          </View>
-          <ArrowUpRight color={c.muted} size={18} />
-        </Pressable>
-      </View>
-    </View>
+    <Welcome
+      title={title}
+      mode={mode}
+      approval={permission}
+      setApproval={(a) => {
+        setPermission(a);
+        read(a === "EXPLORE");
+      }}
+      pick={pick}
+      fill={(t) => {
+        write(t);
+        input.current?.focus();
+      }}
+      open={(g) => {
+        setGroup(g);
+        open("mode");
+      }}
+      docs={() => setTab(3)}
+    />
   );
   return (
     <SafeAreaView style={s.fill}>
@@ -509,16 +597,27 @@ export default function Home() {
                 onPress={() => open("history")}
               />
               <Pressable
-                onPress={() => open("mode")}
-                style={[s.row, { gap: 6 }]}
+                onPress={() => {
+                  setGroup("全部");
+                  open("mode");
+                }}
+                style={[s.row, { gap: 6, flexShrink: 1 }]}
               >
-                <Text style={s.h}>
-                  {agents[mode][0]}
-                  {readOnly ? " · 只读" : ""}
+                <Text numberOfLines={1} style={[s.h, { flexShrink: 1 }]}>
+                  {title}
+                  {mode === "team" && session
+                    ? " · " + approvals[permission]
+                    : readOnly
+                      ? " · 只读"
+                      : ""}
                 </Text>
                 <ChevronDown color={c.muted} size={16} />
               </Pressable>
-              <Icon icon={SquarePen} label="新建对话" onPress={() => jump()} />
+              <Icon
+                icon={SquarePen}
+                label="新建对话"
+                onPress={() => jump(undefined, mode, readOnly, promptId)}
+              />
             </>
           ) : (
             <>
@@ -553,8 +652,10 @@ export default function Home() {
                   64;
               }}
               onContentSizeChange={() => {
-                if (stick.current)
+                if (stick.current && thread.length)
                   scroll.current?.scrollToEnd({ animated: false });
+                else if (!thread.length)
+                  scroll.current?.scrollTo({ y: 0, animated: false });
               }}
             >
               {!thread.length && welcome}
@@ -580,10 +681,50 @@ export default function Home() {
                   <View key={m.id} style={{ gap: 12, paddingBottom: 8 }}>
                     <View style={s.row}>
                       <Logo size={27} />
-                      <Text style={s.h}>{agents[mode][0]}</Text>
-                      <Text style={s.sub}>MiniMax-M4</Text>
+                      <Text numberOfLines={1} style={[s.h, { flexShrink: 1 }]}>
+                        {title}
+                      </Text>
+                      <Text style={s.sub}>
+                        {m.steps.some((step) => step.model === "local")
+                          ? "Qwen3-4B · 本机"
+                          : m.steps.some((step) => step.model === "cloud")
+                            ? "MiniMax-M4 · 云端"
+                            : m.steps.some((step) => step.model === "routing")
+                              ? "Qwen3-4B · 路由"
+                              : "MiniMax-M4"}
+                      </Text>
                     </View>
+                    <Activity
+                      message={m}
+                      latest={i === thread.length - 1 && !busy}
+                      resume={(t) => void send(false, t)}
+                    />
                     <Steps message={m} />
+                    {m.id === busy && request && (
+                      <View style={s.card}>
+                        <Text style={s.h}>需要你的批准</Text>
+                        <Text style={s.body}>{request.title}</Text>
+                        <Text selectable style={s.sub}>
+                          {request.text}
+                        </Text>
+                        <View style={[s.row, { flexWrap: "wrap" }]}>
+                          <Button primary onPress={() => request.answer(true)}>
+                            允许执行
+                          </Button>
+                          <Button onPress={() => request.answer(false)}>
+                            拒绝
+                          </Button>
+                          <Button
+                            onPress={() => {
+                              request.answer(false);
+                              interrupt(busy);
+                            }}
+                          >
+                            停止任务
+                          </Button>
+                        </View>
+                      </View>
+                    )}
                     {m.status === "busy" ? (
                       m.text ? (
                         <Text style={s.body}>{m.text}</Text>
@@ -653,6 +794,20 @@ export default function Home() {
               )}
             </ScrollView>
             <View style={{ paddingHorizontal: 14, paddingBottom: 10, gap: 6 }}>
+              <ChatModelPicker
+                value={backend}
+                disabled={!!busy || switching}
+                select={selectBackend}
+              />
+              {backend !== "cloud" && (!qwen.enabled || switching) && (
+                <Pressable onPress={() => open("settings")}>
+                  <Text style={s.small}>
+                    {switching
+                      ? "正在切换本地模型…"
+                      : "本地模型未启动，点此管理"}
+                  </Text>
+                </Pressable>
+              )}
               {attached && (
                 <View style={s.row}>
                   <Paperclip size={16} color={c.accent} />
@@ -698,7 +853,8 @@ export default function Home() {
                   selectionColor={c.accent}
                   multiline
                   maxLength={30000}
-                  placeholder="发消息给助手…"
+                  ref={input}
+                  placeholder={"发消息给" + title + "…"}
                   value={draft}
                   onChangeText={write}
                 />
@@ -707,7 +863,7 @@ export default function Home() {
                   label={busy ? "停止" : "发送"}
                   active
                   onPress={() => {
-                    if (busy) void cancel(busy);
+                    if (busy) interrupt(busy);
                     else void send();
                   }}
                 />
@@ -722,8 +878,16 @@ export default function Home() {
           >
             {tab === 1 && (
               <>
-                <Text style={s.sub}>选择助手，开始新对话</Text>
                 {assistants}
+                <View style={s.card}>
+                  <Row
+                    icon={ShieldCheck}
+                    label="工具授权中心"
+                    detail="手机权限、快捷指令与调用记录"
+                    onPress={() => open("access")}
+                  />
+                </View>
+
                 {onlyRead}
                 <Row
                   icon={Wrench}
@@ -735,6 +899,7 @@ export default function Home() {
             )}
             {tab === 2 && (
               <>
+                <ReminderPanel />
                 <Text style={s.h}>待审批 · {tasks.length}</Text>
                 {tasks.map((t) => (
                   <View key={t.id}>{approval(t.id, t.proposal)}</View>
@@ -761,7 +926,8 @@ export default function Home() {
                               ? "已中断"
                               : "已完成") +
                           " · " +
-                          agents[h.mode][0] +
+                          (profiles.find((r) => r.id === h.promptId)?.title ??
+                            agents[h.mode][0]) +
                           " · " +
                           new Date(h.updated).toLocaleString()
                         }
@@ -827,6 +993,7 @@ export default function Home() {
           </View>
         )}
       </KeyboardAvoidingView>
+      {panel === "access" && <ToolCenter close={() => open("")} />}
       {panel === "settings" && (
         <Settings version={version} close={() => open("")} refresh={sync} />
       )}
@@ -835,6 +1002,11 @@ export default function Home() {
           <Text style={s.sub}>切换助手或权限会开启新会话。</Text>
           {assistants}
           {onlyRead}
+          <Row
+            icon={ShieldCheck}
+            label="工具授权中心"
+            onPress={() => open("access")}
+          />
           <Row
             icon={Settings2}
             label="模型设置"
@@ -867,7 +1039,8 @@ export default function Home() {
                     icon={Clock3}
                     label={h.title}
                     detail={
-                      agents[h.mode][0] +
+                      (profiles.find((r) => r.id === h.promptId)?.title ??
+                        agents[h.mode][0]) +
                       " · " +
                       new Date(h.updated).toLocaleString()
                     }
@@ -890,19 +1063,26 @@ export default function Home() {
             当前{readOnly ? "只读" : "标准"}
             模式。点选工具可填入调用指令，补充要求后发送。会话文件与历史一起保存在本机。
           </Text>
-          {tools.map((t) => (
-            <Row
-              key={t.name}
-              icon={Wrench}
-              label={t.name}
-              detail={t.description}
-              onPress={() => {
-                write("请使用 " + t.name + " 工具，" + draft);
-                open("");
-                setTab(0);
-              }}
-            />
-          ))}
+          <Row
+            icon={ShieldCheck}
+            label="工具授权中心"
+            onPress={() => open("access")}
+          />
+          {[...tools]
+            .sort((a, b) => Number(isPhone(b.name)) - Number(isPhone(a.name)))
+            .map((t) => (
+              <Row
+                key={t.name}
+                icon={Wrench}
+                label={isPhone(t.name) ? phoneTools[t.name][0] : t.name}
+                detail={t.description}
+                onPress={() => {
+                  write("请使用 " + t.name + " 工具，" + draft);
+                  open("");
+                  setTab(0);
+                }}
+              />
+            ))}
         </Sheet>
       )}
       {panel === "attach" && (

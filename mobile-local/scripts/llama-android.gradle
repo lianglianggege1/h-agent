@@ -1,0 +1,9 @@
+// Use the Android Gradle plugin shipped with this React Native project for
+// llama.rn as well, so offline builds need only one cached plugin version.
+gradle.beforeProject { p ->
+    if (p.name == 'llama.rn') {
+        p.buildscript.configurations.configureEach {
+            resolutionStrategy.force 'com.android.tools.build:gradle:9.2.1'
+        }
+    }
+}

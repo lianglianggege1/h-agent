@@ -13,6 +13,9 @@ import {
   X,
   ChevronRight,
   Sparkles,
+  Car,
+  Landmark,
+  Moon,
   Waypoints,
   PenTool,
   ListChecks,
@@ -26,17 +29,20 @@ import { type Mode } from "./storage";
 import Svg, { Path } from "react-native-svg";
 
 export const c = {
-  bg: "#F5F7F6",
+  bg: "#F6F7FB",
   white: "#FFFFFF",
-  ink: "#142C2B",
-  muted: "#576F6C",
-  accent: "#006C5F",
-  mint: "#D8F4E9",
-  edge: "#DBE6E2",
+  ink: "#191C32",
+  muted: "#69708A",
+  accent: "#5549D8",
+  mint: "#EDEBFF",
+  edge: "#EBEDF5",
   red: "#A3362B",
-  pale: "#EAF1EF",
+  pale: "#F0EFFB",
 };
 export const icons: Record<Mode, LucideIcon> = {
+  rental: Car,
+  bank: Landmark,
+  evening: Moon,
   chat: Sparkles,
   team: Waypoints,
   expert: Compass,
@@ -108,7 +114,7 @@ export const s = StyleSheet.create({
 export function Logo({ size = 48 }: { size?: number }) {
   return (
     <LinearGradient
-      colors={["#24B793", "#007263", "#004840"]}
+      colors={["#9184FF", "#5549D8", "#372AAC"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{

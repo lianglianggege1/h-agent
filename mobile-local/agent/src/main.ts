@@ -1,3 +1,5 @@
+import { modelAsset } from "./download.ts";
+import { decodeQR } from "./device.ts";
 import { renderChart, renderInput } from "./charts.ts";
 import { Socket } from "node:net";
 import { createInterface } from "node:readline";
@@ -6,7 +8,7 @@ import { z } from "zod";
 import { input, ocr } from "./ocr.ts";
 import { chat, runChat } from "./graph.ts";
 import { mobileTools } from "./tools.ts";
-import { keys, UserError } from "./models.ts";
+import { keys, UserError, decide, selectExperts } from "./models.ts";
 
 const channel = new Socket({
   fd: Number(process.argv[2]),
@@ -50,6 +52,25 @@ async function receive(raw: string) {
         version: process.version,
         publicKey: pair.publicKey.export({ type: "spki", format: "pem" }),
       };
+    else if (op === "testDecision") {
+      const key = z.string().trim().max(4096).parse(args);
+      const start = Date.now();
+      const scores = await decide(
+        "如何排查 Java SSE 连接在 60 秒后断开？",
+        key,
+        control.signal,
+        [],
+        10000,
+      );
+      data = { elapsed: Date.now() - start, selected: selectExperts(scores) };
+    } else if (op === "modelAsset") {
+      const { dir, download } = z
+        .object({ dir: z.string().endsWith("/Models"), download: z.boolean() })
+        .parse(args);
+      data = await modelAsset(dir, download, control.signal, (bytes) =>
+        emit({ type: "download", bytes }),
+      );
+    } else if (op === "decodeQR") data = await decodeQR(args);
     else if (op === "chart") data = renderChart(renderInput.parse(args));
     else if (op === "tools") {
       const readOnly = z.boolean().parse(args);

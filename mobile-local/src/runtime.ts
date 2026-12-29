@@ -6,6 +6,10 @@ import { File, Paths } from "expo-file-system";
 export type Keys = { chat: string; decision: string; ocr: string };
 export type Event = {
   type: string;
+  bytes?: number;
+  work?: import("../shared/agents").Work;
+  plan?: import("../shared/agents").Plan;
+  model?: "cloud" | "local";
   label?: string;
   text?: string;
   job?: string;
@@ -40,6 +44,8 @@ declare class Runtime extends NativeModule<{
   onMessage: (value: { line: string }) => void;
 }> {
   start(): Promise<void>;
+  modelDirectory(): Promise<string>;
+  device(action: string, json: string): Promise<string>;
   post(line: string): Promise<void>;
   page(uri: string, index: number): Promise<{ path: string; count: number }>;
 }
@@ -81,7 +87,7 @@ export function rpc<T>(
         void cancel(id).catch(() => {});
         reject(Error("运行超时，请重试"));
       },
-      op === "hello" ? 20000 : 600000,
+      op === "hello" ? 20000 : op === "modelAsset" ? 7200000 : 600000,
     );
     active.set(id, {
       onEvent,

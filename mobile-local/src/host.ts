@@ -1,3 +1,7 @@
+import { isPhone } from "../shared/phone";
+import { inferLocal } from "./qwen";
+import type { LocalRequest } from "../shared/qwen";
+import { runPhone } from "./phone";
 import { pipeline } from "./commands";
 import { Alert } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -26,6 +30,8 @@ export function toolHost(
   attached: Resource | undefined,
   readOnly: boolean,
   refresh: () => void,
+  permission?: import("../shared/agents").Approval,
+  ask?: (title: string, text: string) => Promise<boolean>,
 ) {
   const all = () => [...history.flatMap((m) => m.steps), ...message.steps];
   const record = (step: Step) => {
@@ -34,18 +40,26 @@ export function toolHost(
   };
   const active = () => message.status === "busy";
   const confirm = (title: string, text: string) =>
-    new Promise<boolean>((resolve) => {
-      if (!active()) return resolve(false);
-      Alert.alert(
-        title,
-        text,
-        [
-          { text: "拒绝", style: "cancel", onPress: () => resolve(false) },
-          { text: "允许一次", onPress: () => resolve(active()) },
-        ],
-        { cancelable: false },
-      );
-    });
+    permission === "DONT_ASK"
+      ? Promise.resolve(false)
+      : ask
+        ? ask(title, text)
+        : new Promise<boolean>((resolve) => {
+            if (!active()) return resolve(false);
+            Alert.alert(
+              title,
+              text,
+              [
+                {
+                  text: "拒绝",
+                  style: "cancel",
+                  onPress: () => resolve(false),
+                },
+                { text: "允许一次", onPress: () => resolve(active()) },
+              ],
+              { cancelable: false },
+            );
+          });
   async function execute(action: string, a: ToolArgs): Promise<unknown> {
     if (!active()) return "错误：任务已停止";
     if (
@@ -62,11 +76,53 @@ export function toolHost(
       ].includes(action)
     )
       return "错误：只读模式";
+    if (action === "qwen") {
+      let last = 0;
+      return inferLocal(message.id, a as unknown as LocalRequest, (token) => {
+        if (!active()) return;
+        message.text += token;
+        if (Date.now() - last > 100) {
+          last = Date.now();
+          refresh();
+        }
+      });
+    }
+    if (
+      permission &&
+      ["write_file", "edit_file", "move_file", "generate_document"].includes(
+        action,
+      ) &&
+      permission !== "ACCEPT_EDITS" &&
+      permission !== "BYPASS"
+    ) {
+      if (
+        !(await confirm(
+          "允许修改会话文件？",
+          [action, a.path, a.destination, a.title].filter(Boolean).join(" · "),
+        )) ||
+        !active()
+      )
+        return "错误：用户拒绝编辑";
+    }
+    if (permission === "DONT_ASK" && action === "qr_scan")
+      return "错误：会话自动拒绝需审批操作";
+    if (isPhone(action))
+      return runPhone(
+        action,
+        a,
+        readOnly,
+        active,
+        confirm,
+        record,
+        message.steps.some((s) => s.model === "local"),
+      );
     switch (action) {
       case "execute_shell":
         return pipeline(workspace(all()).files, a.command);
       case "confirm":
-        return confirm(a.title, a.text);
+        return permission === "BYPASS" && a.title.includes("搜索")
+          ? true
+          : confirm(a.title, a.text);
       case "knowledge_save": {
         if (
           !(await confirm(
@@ -215,7 +271,13 @@ export function toolHost(
         });
         return { taskId: a.taskId, status: a.status };
       default:
-        return fileAction(all(), action, a, record, confirm);
+        return fileAction(
+          all(),
+          action,
+          a,
+          record,
+          permission === "BYPASS" ? async () => true : confirm,
+        );
     }
   }
   let queue = Promise.resolve();

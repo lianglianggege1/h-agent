@@ -62,6 +62,20 @@ public class AgentRuntimeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("AgentRuntime")
     Events("onMessage")
+    OnCreate { PhoneTools.configureNotifications() }
+    AsyncFunction("modelDirectory") { () -> String in
+      let manager = FileManager.default
+      var dir = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+        appropriateFor: nil, create: true).appendingPathComponent("Models", isDirectory: true)
+      try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+      var flags = URLResourceValues()
+      flags.isExcludedFromBackup = true
+      try dir.setResourceValues(flags)
+      return dir.path
+    }
+    AsyncFunction("device") { (action: String, json: String) async -> String in
+      return await PhoneTools.perform(action, json)
+    }
     AsyncFunction("page") { (uri: String, index: Int) -> [String: Any] in
       guard let url = URL(string: uri), url.isFileURL,
         url.resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path + "/")
