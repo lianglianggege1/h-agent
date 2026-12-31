@@ -1,3 +1,5 @@
+import { billOperation, setBillPaths } from "./bills/store.ts";
+import { billLabel, sqlTool } from "../../shared/bills.ts";
 import { modelAsset } from "./download.ts";
 import { decodeQR } from "./device.ts";
 import { renderChart, renderInput } from "./charts.ts";
@@ -47,11 +49,16 @@ async function receive(raw: string) {
     channel.write(JSON.stringify({ id, ...event }) + "\n");
   try {
     let data: unknown;
-    if (op === "hello")
+    if (op === "hello") {
+      const paths = z
+        .object({ document: z.string(), cache: z.string() })
+        .safeParse(args);
+      if (paths.success) setBillPaths(paths.data.document, paths.data.cache);
       data = {
         version: process.version,
         publicKey: pair.publicKey.export({ type: "spki", format: "pem" }),
       };
+    } else if (op.startsWith("bill")) data = await billOperation(op, args);
     else if (op === "testDecision") {
       const key = z.string().trim().max(4096).parse(args);
       const start = Date.now();
@@ -79,7 +86,10 @@ async function receive(raw: string) {
         emit,
         control.signal,
         async () => false,
-      ).map(({ name, description }) => ({ name, description }));
+      ).map(({ name, description }) => ({
+        name,
+        description: name === sqlTool ? billLabel : description,
+      }));
       if (!readOnly)
         catalog.push({
           name: "save_note",

@@ -1,3 +1,4 @@
+import { sqlTool } from "../../shared/bills";
 import { ownerFor } from "../library";
 import { ChatModelPicker } from "../ChatModelPicker";
 import type { Backend } from "../../shared/qwen";
@@ -265,7 +266,7 @@ export default function Home() {
     (t) =>
       canUseTool(mode, t.name) &&
       !disabled.includes(t.name) &&
-      (backend !== "local" || isPhone(t.name)),
+      (backend !== "local" || isPhone(t.name) || t.name === sqlTool),
   );
   const thread = session ? messages(session.id) : [];
   const history = sessions();

@@ -1,3 +1,4 @@
+import { sqlTool } from "../../shared/bills.ts";
 import { backends } from "../../shared/qwen.ts";
 import { runHybrid } from "./hybrid.ts";
 import { Agent } from "@agentscope-ai/agentscope/agent";
@@ -200,7 +201,8 @@ export async function runChat(
           ? sharedTools.filter((t) =>
               options.tools === "deliver"
                 ? canUseTool("plan", t.name)
-                : readableTools.includes(t.name),
+                : readableTools.includes(t.name) ||
+                  (input.mode === "team" && t.name === sqlTool),
             )
           : [];
     if (

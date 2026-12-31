@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { publicEncrypt } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { runChat, chat } from "../src/graph.ts";
 import { selectExperts } from "../src/models.ts";
 import { parseLayout } from "../src/ocr.ts";
@@ -43,7 +43,29 @@ test(
       const { value } = await lines.next();
       return JSON.parse(value);
     }
-    const { version, publicKey } = (await rpc("hello", {})).data;
+    const dir = await mkdtemp(tmpdir() + "/bill-runtime-");
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const root = pathToFileURL(dir).href;
+    const { version, publicKey } = (
+      await rpc("hello", { document: root, cache: root })
+    ).data;
+    const file = dir + "/demo.csv";
+    await writeFile(
+      file,
+      "交易时间,交易类型,交易对方,收/支,金额(元),当前状态,交易单号\n2026-02-02 09:10:11,商户消费,瑞幸咖啡,支出,19.90,支付成功,9876543210",
+    );
+    const preview = await rpc("billPreview", {
+      uri: pathToFileURL(file).href,
+      password: "",
+      key: "test".repeat(8),
+    });
+    assert.equal(preview.data?.added, 1);
+    assert.deepEqual((await rpc("billSummary", {})).data, []);
+    assert.equal(
+      (await rpc("billCommit", preview.data.token)).data[0].count,
+      1,
+    );
+    assert.deepEqual((await rpc("billClear", {})).data, []);
     assert.match(version, /^v24\./);
     const sealed = publicEncrypt(
       { key: publicKey, oaepHash: "sha256" },
@@ -58,8 +80,8 @@ test(
     assert.match(rendered.data.xml, /<svg /);
     await verifyLocalQR(t, rpc);
     const catalog = (await rpc("tools", false)).data;
-    assert.equal(catalog.length, 45);
-    assert.equal((await rpc("tools", true)).data.length, 29);
+    assert.equal(catalog.length, 46);
+    assert.equal((await rpc("tools", true)).data.length, 30);
     assert.equal(catalog.filter((t) => t.name === "save_note").length, 1);
     assert.ok(catalog.some((t) => t.name === "ocr_document"));
     assert.ok(

@@ -63,6 +63,17 @@ public class AgentRuntimeModule: Module {
     Name("AgentRuntime")
     Events("onMessage")
     OnCreate { PhoneTools.configureNotifications() }
+    AsyncFunction("billDirectory") { () -> String in
+      let manager = FileManager.default
+      var dir = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+        appropriateFor: nil, create: true).appendingPathComponent("Bills", isDirectory: true)
+      try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+      try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: dir.path)
+      var flags = URLResourceValues()
+      flags.isExcludedFromBackup = true
+      try dir.setResourceValues(flags)
+      return dir.absoluteString
+    }
     AsyncFunction("modelDirectory") { () -> String in
       let manager = FileManager.default
       var dir = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,

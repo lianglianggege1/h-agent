@@ -23,6 +23,11 @@ class AgentRuntimeModule : Module() {
   private fun receive(line: String) = sendEvent("onMessage", mapOf("line" to line))
   override fun definition() = ModuleDefinition {
     Name("AgentRuntime")
+    AsyncFunction("billDirectory") {
+      File(requireNotNull(appContext.reactContext).noBackupFilesDir, "Bills").apply {
+        check(isDirectory || mkdirs())
+      }.toURI().toString()
+    }
     AsyncFunction("modelDirectory") {
       File(requireNotNull(appContext.reactContext).noBackupFilesDir, "Models").apply {
         check(isDirectory || mkdirs())

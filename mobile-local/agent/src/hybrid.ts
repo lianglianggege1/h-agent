@@ -1,3 +1,5 @@
+import { sqlTool, billLabel } from "../../shared/bills.ts";
+import { sqlHelp } from "./bills/store.ts";
 import { z } from "zod";
 import {
   phoneTools,
@@ -88,7 +90,9 @@ export async function runHybrid(
     return result.data.text;
   }
   const tools = mobileTools(input, emit, signal, host).filter(
-    (t) => (input.mode === "chat" || input.mode === "team") && isPhone(t.name),
+    (t) =>
+      (input.mode === "chat" || input.mode === "team") &&
+      (isPhone(t.name) || t.name === sqlTool),
   );
   const localOnly = input.backend === "local";
   const choices = [
@@ -133,7 +137,9 @@ export async function runHybrid(
         "你负责给当前请求选择唯一的处理方式，只输出标签。历史仅供理解指代。",
         "明确要求以下手机操作时按用途选择对应标签：",
         ...tools.map((t) =>
-          isPhone(t.name) ? t.name + " = " + phoneTools[t.name][0] : "",
+          isPhone(t.name)
+            ? t.name + " = " + phoneTools[t.name][0]
+            : sqlTool + " = " + billLabel,
         ),
         ...(localOnly
           ? [
@@ -170,6 +176,37 @@ export async function runHybrid(
   }
   emit({ type: "step", label: "Qwen3-4B · 本机处理", model: "local" });
   let result = "";
+  if (route === sqlTool) {
+    const tool = tools.find((t) => t.name === route)!;
+    const request = await infer({
+      prompt: prompt(
+        sqlHelp +
+          " 当前时间 " +
+          clock +
+          "。只输出 JSON 的 sql 字段。查询金额请用 yuan(SUM(amount_cent))，优先聚合。",
+        history + "\n本次请求：" + input.text,
+      ),
+      schema: {
+        type: "object",
+        properties: { sql: { type: "string" } },
+        required: ["sql"],
+        additionalProperties: false,
+      },
+      limit: 420,
+    });
+    let sql: unknown;
+    try {
+      sql = JSON.parse(request).sql;
+    } catch {
+      throw new UserError("未生成有效的账单查询");
+    }
+    result = String(await tool.call!({ database: "bills", sql }));
+    if (result.startsWith("错误")) throw new UserError(result);
+    if (result.length > 1600)
+      result =
+        result.slice(0, 1550) +
+        "…结果已截断，请缩小查询范围，不要据此推算总额。";
+  }
   if (isPhone(route)) {
     const tool = tools.find((t) => t.name === route);
     if (!tool?.call) throw new UserError("此工具已关闭");

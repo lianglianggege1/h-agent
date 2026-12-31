@@ -1,3 +1,4 @@
+import {BillPanel} from './BillPanel'
 import {LibraryPanel} from './LibraryPanel'
 import type {Mode} from '../shared/agents'
 import {useState} from 'react'
@@ -199,6 +200,8 @@ export function Resources({mode, promptId, attach, refresh, kind, choose}: {
                 <View style={s.divider}/>
                 <Row icon={ScanText} label="文档与 OCR" meta={pages().length + ' 页'}
                      onPress={() => choose('文档')}/>
+                <View style={s.divider}/>
+                <BillPanel/>
             </View>
         </View>
         {kind && <Sheet title={kind === '文档' ? '文档与 OCR' : kind === '知识' ? '知识库' : '提示词'} close={close}>

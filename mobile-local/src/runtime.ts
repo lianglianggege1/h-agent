@@ -44,6 +44,7 @@ declare class Runtime extends NativeModule<{
   onMessage: (value: { line: string }) => void;
 }> {
   start(): Promise<void>;
+  billDirectory(): Promise<string>;
   modelDirectory(): Promise<string>;
   device(action: string, json: string): Promise<string>;
   post(line: string): Promise<void>;
@@ -104,7 +105,10 @@ const sealed = new File(Paths.document, "model-sealed.json");
 const publicFile = new File(Paths.document, "device-public.pem");
 export async function start() {
   await native.start();
-  const hello = await rpc<{ version: string; publicKey: string }>("hello", {});
+  const hello = await rpc<{ version: string; publicKey: string }>("hello", {
+    document: await native.billDirectory().catch(() => undefined),
+    cache: Paths.cache.uri,
+  });
   if (!hello.version.startsWith("v24.")) throw Error("需要 Node.js 24");
   publicFile.write(hello.publicKey);
   return hello.version;

@@ -1,3 +1,5 @@
+import { sqlTool } from "../../shared/bills.ts";
+import { sqlArgs, sqlHelp, bills } from "./bills/store.ts";
 import { phoneTools, isPhone, type PhoneName } from "../../shared/phone.ts";
 import { deviceSchema } from "./device.ts";
 import { chartSpec, validateChart } from "./charts.ts";
@@ -80,7 +82,10 @@ export function mobileTools(
             type: "report",
             label:
               name + " · " + (text.startsWith("错误") ? "未完成" : "返回结果"),
-            text: isPhone(name) ? undefined : text.slice(0, 900),
+            text:
+              isPhone(name) || name === sqlTool
+                ? undefined
+                : text.slice(0, 900),
           });
           return text.slice(0, 16000);
         } catch (err) {
@@ -97,6 +102,10 @@ export function mobileTools(
       },
     });
   }
+  if (!input.mode || input.mode === "chat" || input.mode === "team")
+    define(sqlTool, sqlHelp, sqlArgs, false, async ({ sql }) =>
+      bills().query(sql),
+    );
   async function confirm(title: string, text: string) {
     if ((await host("confirm", { title, text })) !== true)
       throw new UserError("用户拒绝操作");
